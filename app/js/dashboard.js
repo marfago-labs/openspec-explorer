@@ -1,0 +1,129 @@
+"use strict";
+// Dashboard: numbers, charts and spec-health checks computed from the index.
+// Pure functions (findings, stats) are testable in Node; build() returns HTML.
+(function (root) {
+  const live = (idx) => idx.reqs.filter((r) => r.scope !== "archive"); // current + in progress
+
+  // Each check returns the items that break it. level: critical | warning | info
+  function findings(idx, cfg = {}) {
+    const cur = idx.reqs.filter((r) => r.scope === "current");
+    const lv = live(idx).filter((r) => r.kind !== "REMOVED");
+    const req = (r, note) => ({ label: `${r.ids.join(" ")} ${r.name}`.trim(), where: r.cap, url: `/f/${encodeURIComponent(r.path)}?r=${r.index}`, note });
+    const stepsMissing = (r) => r.scenarios.flatMap((s) => ["GIVEN", "WHEN", "THEN"]
+      .filter((k) => !s.steps.some((l) => l.includes(`**${k}**`))).map((k) => `scenario "${s.title}" has no ${k}`));
+    const seen = new Map(), dups = [];
+    for (const r of cur) { const k = r.cap + "|" + r.title; if (seen.has(k)) dups.push(r); seen.set(k, r); }
+    const checks = [
+      { id: "no-scenario", level: "critical", title: "Requirements with no scenario",
+        help: "A requirement without a scenario cannot be tested.", items: lv.filter((r) => !r.scenarios.length).map((r) => req(r)) },
+      { id: "bad-scenario", level: "critical", title: "Scenarios missing a GIVEN, WHEN or THEN",
+        help: "Every scenario needs all three parts.", items: lv.flatMap((r) => stepsMissing(r).map((n) => req(r, n))) },
+      { id: "no-shall", level: "warning", title: "Statements without SHALL",
+        help: "The project writes each rule with SHALL.", items: lv.filter((r) => !/\b(SHALL|MUST)\b/.test(r.body)).map((r) => req(r)) },
+      { id: "dup", level: "warning", title: "Duplicate requirement titles in one capability",
+        help: "Two requirements with the same title are ambiguous.", items: dups.map((r) => req(r)) },
+      ...(cfg.untraced === false ? [] : [{ id: "untraced", level: "info", title: "Current requirements no change in this folder explains",
+        help: "They may predate the changes kept here.", items: cur.filter((r) => !r.touchedBy.length).map((r) => req(r)) }]),
+    ];
+    // SC-11 only after a code scan, only for main specs: drafts in open changes may not have tests yet
+    if (cfg.scan && cfg.scan.byId) {
+      const tested = (r) => r.ids.some((id) => (cfg.scan.byId.get(id) || []).some((m) => m.kind === "test"));
+      checks.push({ id: "no-test", level: "info", title: "Requirements with an ID that no test mentions",
+        help: "From the last code scan. A mention is not proof that a scenario is covered; drafts in open changes are not checked.",
+        items: cur.filter((r) => r.ids.length && r.kind !== "REMOVED" && !tested(r)).map((r) => req(r)) });
+    }
+    const ready = [...idx.changes.values()].filter((c) => !c.archived && c.tasks.total && c.tasks.done === c.tasks.total && !c.later.length && !c.specs.some((s) => s.state === "planned")); // same rule as the change stage
+    checks.push({ id: "archive-ready", level: "info", title: "Changes with every task done but not archived",
+      help: "Candidates to archive.", items: ready.map((c) => ({ label: c.name, where: `${c.tasks.done}/${c.tasks.total} tasks`, url: `/c/${encodeURIComponent(c.name)}` })) });
+    const empty = [...idx.changes.values()].filter((c) => !c.archived && !c.tasks.total);
+    checks.push({ id: "no-tasks", level: "warning", title: "Active changes with no tasks",
+      help: "Nothing says what has to be done.", items: empty.map((c) => ({ label: c.name, where: "", url: `/c/${encodeURIComponent(c.name)}` })) });
+    return checks;
+  }
+
+  function stats(idx) {
+    const cur = idx.reqs.filter((r) => r.scope === "current");
+    const scen = cur.reduce((n, r) => n + r.scenarioCount, 0);
+    const active = [...idx.changes.values()].filter((c) => !c.archived);
+    const t = active.reduce((a, c) => [a[0] + c.tasks.done, a[1] + c.tasks.total], [0, 0]);
+    const perCap = [...idx.caps.values()].map((c) => ({ name: c.name, path: c.path, n: cur.filter((r) => r.cap === c.name).length,
+      s: cur.filter((r) => r.cap === c.name).reduce((n, r) => n + r.scenarioCount, 0) })).sort((a, b) => b.n - a.n);
+    const dist = [0, 0, 0, 0, 0]; // 0,1,2,3,4+ scenarios
+    for (const r of cur) dist[Math.min(r.scenarioCount, 4)]++;
+    const timeline = [...idx.changes.values()].map((c) => {
+      const rs = idx.reqs.filter((r) => r.change === c.name);
+      const k = (x) => rs.filter((r) => r.kind === x).length;
+      return { name: c.name, archived: c.archived, created: c.created || c.name.slice(0, 10), ADDED: k("ADDED"), MODIFIED: k("MODIFIED"), REMOVED: k("REMOVED") };
+    }).sort((a, b) => a.created.localeCompare(b.created) || a.name.localeCompare(b.name));
+    return { cur, scen, active, tasks: t, perCap, dist, timeline };
+  }
+
+  const LEVEL = { critical: ["✕", "Critical"], warning: ["▲", "Warning"], info: ["i", "Info"], ok: ["✓", "OK"] };
+
+  function build(idx, h) {
+    const { esc, enc } = h;
+    const s = stats(idx), checks = findings(idx, h.cfg);
+    const issues = checks.filter((c) => c.level !== "info").reduce((n, c) => n + c.items.length, 0);
+    const tip = (v, l) => `data-tv="${esc(v)}" data-tl="${esc(l)}" tabindex="0"`;
+    const tile = (label, value, sub) => `<div class="tile"><div class="tl">${esc(label)}</div><div class="tv">${esc(value)}</div>${sub ? `<div class="ts">${sub}</div>` : ""}</div>`;
+    const table = (head, rows) => `<details class="tview"><summary>Table view</summary><table class="rtable"><thead><tr>${head.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
+
+    // A: requirements per capability (ranked horizontal bars, one hue)
+    const maxN = Math.max(1, ...s.perCap.map((c) => c.n));
+    const capBars = s.perCap.map((c) => `<div class="hrow" data-go="${esc("/f/" + enc(c.path))}">
+      <span class="hl">${esc(c.name)}</span>
+      <span class="htrack"><i class="hbar" style="width:${(c.n / maxN) * 100}%" ${tip(c.n + " requirements", `${c.name} · ${c.s} scenarios`)}></i></span>
+      <span class="hv">${c.n}</span></div>`).join("");
+
+    // B: scenarios per requirement (columns)
+    const maxD = Math.max(1, ...s.dist);
+    const labels = ["0", "1", "2", "3", "4+"];
+    const cols = s.dist.map((n, i) => `<div class="col"><span class="cv">${n}</span>
+      <i class="cbar ${i === 0 && n ? "zero" : ""}" style="height:${Math.max(n ? 4 : 0, (n / maxD) * 110)}px" ${tip(n + " requirements", labels[i] + " scenarios each")}></i>
+      <span class="cl">${labels[i]}</span></div>`).join("");
+
+    // C: what each change did (stacked horizontal bar)
+    const maxT = Math.max(1, ...s.timeline.map((c) => c.ADDED + c.MODIFIED + c.REMOVED));
+    const KINDS = [["ADDED", "k1"], ["MODIFIED", "k2"], ["REMOVED", "k3"]];
+    const tl = s.timeline.map((c) => {
+      const tot = c.ADDED + c.MODIFIED + c.REMOVED;
+      return `<div class="hrow wide" data-go="/c/${enc(c.name)}"><span class="hl" title="${esc(c.name)}">${esc(c.name)}${c.archived ? "" : ' <em class="live">active</em>'}</span>
+        <span class="htrack stack" style="width:${(tot / maxT) * 100}%">${KINDS.filter(([k]) => c[k]).map(([k, cls]) =>
+          `<i class="seg ${cls}" style="flex:${c[k]}" ${tip(c[k] + " " + k.toLowerCase(), c.name)}>${c[k] / tot >= 0.12 ? c[k] : ""}</i>`).join("")}</span>
+        <span class="hv">${tot}</span></div>`;
+    }).join("");
+
+    // Health
+    const health = checks.map((c) => {
+      const none = !c.items.length, lvl = none ? "ok" : c.level;
+      const [icon, word] = LEVEL[lvl];
+      return `<details class="check ${lvl}" ${!none && c.level !== "info" ? "open" : ""}>
+        <summary><span class="ico" aria-hidden="true">${icon}</span><span class="cw">${word}</span><b>${esc(c.title)}</b><span class="cn">${none ? "none" : c.items.length}</span></summary>
+        <p class="meta">${esc(c.help)}</p>
+        ${none ? "" : `<ul class="plain">${c.items.map((i) => `<li><a data-go="${esc(i.url)}">${esc(i.label)}</a> <span class="meta">${esc(i.where)}${i.note ? " · " + esc(i.note) : ""}</span></li>`).join("")}</ul>`}</details>`;
+    }).join("");
+
+    return `<h1>Dashboard</h1>${h.top || ""}
+    <div class="tiles">
+      ${tile("Requirements", s.cur.length, `${idx.caps.size} capabilities`)}
+      ${tile("Scenarios", s.scen, `${(s.scen / Math.max(1, s.cur.length)).toFixed(1)} per requirement`)}
+      ${tile("Active changes", s.active.length, `${s.tasks[0]} of ${s.tasks[1]} tasks done`)}
+      ${tile("Health findings", issues, issues ? "critical and warning checks" : "all checks pass")}
+    </div>
+    <div class="dgrid">
+      <section class="dcard"><h2>Requirements per capability</h2>${capBars}
+        ${table(["Capability", "Requirements", "Scenarios"], s.perCap.map((c) => [c.name, c.n, c.s]))}</section>
+      <section class="dcard"><h2>Scenarios per requirement</h2>
+        <div class="cols">${cols}</div><p class="meta axis">Number of scenarios in a requirement</p>
+        ${table(["Scenarios", "Requirements"], s.dist.map((n, i) => [labels[i], n]))}</section>
+    </div>
+    <section class="dcard"><h2>What each change did to the requirements</h2>
+      <div class="legend">${KINDS.map(([k, cls]) => `<span><i class="sw ${cls}"></i>${k.toLowerCase()}</span>`).join("")}</div>
+      ${tl}
+      ${table(["Change", "State", "Added", "Modified", "Removed"], s.timeline.map((c) => [c.name, c.archived ? "archived" : "active", c.ADDED, c.MODIFIED, c.REMOVED]))}</section>
+    <section class="dcard"><h2>Spec health</h2>${health}</section>`;
+  }
+
+  const api = { findings, stats, build };
+  if (typeof module !== "undefined") module.exports = api; else root.Dashboard = api;
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,132 @@
+"use strict";
+// Pure rules behind the interface: change stage, spec state labels, archive readiness,
+// quiet changes, dates. No DOM and no globals: everything a rule needs is passed in,
+// so it can be tested in Node.
+(function (root) {
+  const STAGES = [
+    { id: "proposed", label: "Proposed", icon: "○", help: "No task done yet" },
+    { id: "doing", label: "Implementing", icon: "◐", help: "Some tasks done" },
+    { id: "ready", label: "Ready to archive", icon: "●", help: "Every task done and nothing left to write" },
+    { id: "archived", label: "Archived", icon: "✓", help: "Merged into the specs" },
+  ];
+
+  // proposed -> implementing -> ready to archive -> archived, worked out from the tasks (OpenSpec stores no stage)
+  function stageOf(c) {
+    if (c.archived) return "archived";
+    const allDone = c.tasks.total > 0 && c.tasks.done === c.tasks.total;
+    const unwritten = c.later.length || (c.specs || []).some((s) => s.state === "planned");   // named in the proposal, no delta file yet
+    if (allDone && !unwritten) return "ready";   // tasks done but specs still to write: not ready
+    if (allDone) return "doing";
+    return c.tasks.done ? "doing" : "proposed";
+  }
+
+  // a spec drafted inside a change whose tasks are all done is waiting to be merged, not still being written
+  const specKey = (c, s) => (s.state === "drafting" && stageOf(c) === "ready" ? "ready" : s.state);
+  const specCounts = (x) => [x.added && `${x.added} added`, x.modified && `${x.modified} modified`, x.removed && `${x.removed} removed`].filter(Boolean).join(", ");
+
+  const shortNameOf = (n) => n.replace(/^\d{4}-\d\d-\d\d-/, "");
+  const shortName = (c) => (c.archived ? shortNameOf(c.name) : c.name);
+  const archivedOn = (c) => { const m = c.archived && c.name.match(/^(\d{4}-\d\d-\d\d)-/); return m ? m[1] : ""; };
+  const dayNum = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+  // the calendar day on this machine as YYYY-MM-DD (toISOString would give the UTC day, which can be a day off)
+  const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const dayStr = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+
+  function ago(ms, now) {
+    const s = Math.round((now - ms) / 1000);
+    if (s < 90) return "just now";
+    if (s < 5400) return Math.round(s / 60) + " min ago";
+    if (s < 129600) return Math.round(s / 3600) + " h ago";
+    return localDay(new Date(ms));
+  }
+  const daysSince = (ms, now) => Math.floor((now - ms) / 864e5);
+
+  // in-progress changes none of whose files was edited for staleDays or more (file dates are the only evidence)
+  function quietChanges(idx, files, staleDays, now) {
+    const limit = (staleDays || 7) * 864e5;
+    return [...idx.changes.values()].filter((c) => !c.archived).map((c) => {
+      const ts = c.files.map((p) => files.get(p) && files.get(p).mtime).filter(Boolean);
+      return { c, last: ts.length ? Math.max(...ts) : 0 };
+    }).filter((x) => x.last && now - x.last >= limit).sort((p, q) => p.last - q.last);
+  }
+
+  // File dates only mean something if they record real edits. After a git checkout, clone, copy or unzip most
+  // files get the same moment. Judge by the middle 80% of file dates: if they sit within a day of each other
+  // while the changes themselves (created: dates and archive folder names) span two days or more, the dates are
+  // not trustworthy and the viewer must not present them as "last edited".
+  function datesReliable(idx, files) {
+    const ts = [...files].filter(([p]) => /\.(md|ya?ml)$/.test(p)).map(([, f]) => f.mtime).filter(Boolean).sort((a, b) => a - b);
+    if (ts.length < 6) return { ok: true, spreadHours: 0, spanDays: 0 };           // too few to judge
+    const lo = ts[Math.floor(ts.length * 0.1)], hi = ts[Math.ceil(ts.length * 0.9) - 1];
+    const spreadHours = (hi - lo) / 36e5;
+    const days = [...idx.changes.values()].map((c) => c.created || archivedOn(c)).filter(Boolean).map(dayNum).filter(Number.isFinite);
+    const spanDays = days.length ? Math.max(...days) - Math.min(...days) : 0;
+    return { ok: !(spreadHours < 24 && spanDays >= 2), spreadHours, spanDays };
+  }
+
+  // what can be checked before a change is archived. A guide only: the viewer never archives.
+  function readiness(idx, c) {
+    const mine = idx.reqs.filter((r) => r.change === c.name);
+    const key = (r) => r.cap + "|" + r.name.trim().toLowerCase();
+    const main = new Set(idx.reqs.filter((r) => r.scope === "current").map(key));
+    const open = c.tasks.total - c.tasks.done, nLater = c.later.length;
+    const planned = c.specs.filter((x) => x.state === "planned").map((x) => x.name);
+    const noScen = mine.filter((r) => r.kind !== "REMOVED" && !r.scenarioCount);
+    const missing = mine.filter((r) => (r.kind === "MODIFIED" || r.kind === "REMOVED") && !main.has(key(r)));
+    const dup = mine.filter((r) => r.kind === "ADDED" && main.has(key(r)));
+    const names = (rs) => rs.slice(0, 4).map((r) => r.name).join("; ") + (rs.length > 4 ? ` and ${rs.length - 4} more` : "");
+    const checks = [
+      { id: "tasks", ok: c.tasks.total > 0 && open === 0, label: "Every task is done", detail: !c.tasks.total ? "The change has no tasks." : open ? `${open} still open.` : "" },
+      { id: "later", ok: !nLater, label: "Nothing left to write", detail: nLater ? `The proposal lists ${nLater} capabilit${nLater === 1 ? "y" : "ies"} that ${nLater === 1 ? "is" : "are"} not written yet.` : "" },
+      { id: "planned", ok: !planned.length, label: "Every spec named in the proposal is written", detail: planned.length ? `Not written: ${planned.join(", ")}.` : "" },
+      { id: "scenarios", ok: !noScen.length, label: "Every requirement has a scenario", detail: noScen.length ? `Without one: ${names(noScen)}.` : "" },
+      { id: "exists", ok: !missing.length, label: "What it modifies or removes exists in the main specs", detail: missing.length ? `Not found: ${names(missing)}.` : "" },
+      { id: "new", ok: !dup.length, label: "What it adds is not already in the main specs", detail: dup.length ? `Already there: ${names(dup)}.` : "" },
+    ];
+    const mineKeys = new Set(mine.map(key));
+    const clash = [...idx.changes.values()].filter((o) => !o.archived && o !== c && idx.reqs.some((r) => r.change === o.name && mineKeys.has(key(r)))).map((o) => o.name);
+    const notes = clash.length ? [`Also touched by ${clash.join(", ")}: agree which change is archived first.`] : [];
+    return { checks, notes, passed: checks.filter((k) => k.ok).length };
+  }
+
+  // tick or untick the n-th task checkbox (counted over the whole file); everything else stays byte for byte
+  function toggleTaskText(text, n, checked) {
+    let k = -1;
+    return text.replace(/^([ \t]*- \[)( |x|X)(\])(?=[ \t]|$)/gm, (m, a, b, c) => (++k === n ? a + (checked ? "x" : " ") + c : m));
+  }
+
+  // RL-02 "Code search link" setting: a URL template with {id}. Only http(s) is allowed, so it cannot become a javascript: link.
+  function codeLinkCheck(template) {
+    const t = String(template || "").trim();
+    if (!t) return { ok: true, empty: true };
+    let u;
+    try { u = new URL(t.split("{id}").join("x")); } catch { return { ok: false, error: "Code search link is not a valid web address." }; }
+    if (u.protocol !== "http:" && u.protocol !== "https:") return { ok: false, error: "Code search link must start with http: or https:." };
+    if (!t.includes("{id}")) return { ok: false, error: "Code search link must contain {id}, where the requirement ID goes." };
+    return { ok: true };
+  }
+  // RL-03 the address to search for one ID, or "" when the setting is empty or not valid
+  function codeLink(template, id) {
+    const c = codeLinkCheck(template);
+    return c.ok && !c.empty ? String(template).trim().split("{id}").join(encodeURIComponent(String(id))) : "";
+  }
+  // RL-07 the one-line instruction that asks AI agents to give each new requirement an ID (for rules.specs; README gives the same line)
+  const ID_RULE = "Start the name of every new requirement with an ID, the next free number with the prefix its capability already uses (for example LNK-04), or a new short prefix in capitals for a new capability. Never reuse or renumber an ID.";
+  // RL-07 the one-line instruction that asks AI agents to carry requirement IDs into tests and code (README gives the same line)
+  const AGENT_RULE = "When a requirement has an ID, write that exact ID (for example LNK-03) in each test that covers it, in the test title where the language allows, otherwise in its docstring or a comment. Also put it in a comment at the code that implements it. Never change its form, such as writing lnk_03.";
+  // Both lines go into YAML lists as plain text, so neither may hold ": " or " #".
+  // RL-08 whether a file holds the instruction; line breaks and indentation (a YAML block, a wrapped Markdown line) do not count
+  const squash = (t) => String(t || "").replace(/\s+/g, " ").trim();
+  function ruleFoundIn(text, rule = AGENT_RULE) { return squash(text).includes(squash(rule)); }
+  // RL-08 the notes under each line. groups: [{ names, found, outside }] in the order shown; each group needs the line in one of its files.
+  // outside: the files could not be reached (only the openspec folder was picked).
+  const joinNames = (names, word) => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " " + word + " " + names[names.length - 1];
+  function ruleChecks(groups) {
+    return groups.map((g) => g.outside
+      ? { state: "outside", text: `${joinNames(g.names, "and")} ${g.names.length > 1 ? "are" : "is"} outside the picked folder.` }
+      : g.found.length ? { state: "found", text: `Found in ${joinNames(g.found, "and")}.` }
+      : { state: "missing", text: `Not found in ${joinNames(g.names, "or")}.` });
+  }
+  const api = { AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
+})(typeof window !== "undefined" ? window : globalThis);

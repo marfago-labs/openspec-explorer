@@ -1,0 +1,6 @@
+# Secret scanning rules. Starts from the default gitleaks rules.
+# Add an [[allowlists]] entry here only for a proven false positive, and say why.
+title = "openspec-explorer"
+
+[extend]
+useDefault = true

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenSpec Explorer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Only this site's own files run: no inline or outside scripts, no requests to other hosts. Inline styles stay allowed because the views set a few style attributes. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#257de0">
+<script src="js/theme.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="menu" title="Menu" aria-label="Open the menu" aria-expanded="false"><i data-ic="menu"></i></button>
+  <span class="brand"><i class="logo"></i>OpenSpec Explorer</span>
+  <button id="open"><i data-ic="folder"></i><span class="lbl">Open openspec folder</span><span class="lbl-s">Open folder</span></button>
+  <button id="reopen" hidden></button>
+  <button id="reload" hidden title="Read the folder again" aria-label="Reload"><i data-ic="refresh"></i><span class="lbl">Reload</span></button>
+  <span id="status"></span>
+  <select id="srcsel" hidden aria-label="Source"></select>
+  <button id="searchbtn" title="Jump to anything (Ctrl+K)" aria-label="Search"><i data-ic="search"></i><span class="lbl">Search…</span><kbd>Ctrl K</kbd></button>
+  <button id="theme" title="Light / dark" aria-label="Light or dark theme"></button>
+  <button id="setbtn" title="Settings: how this team writes requirement IDs" aria-label="Settings"><i data-ic="settings"></i></button>
+  <button id="helpbtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><i data-ic="help"></i></button>
+</header>
+<div id="layout">
+  <div id="scrim"></div>
+  <nav id="tree"><p class="hint">Click "Open openspec folder" and pick the <code>openspec</code> directory. Chrome or Edge only.</p></nav>
+  <main id="main">
+    <div id="toolbar" hidden>
+      <span id="path"></span>
+      <button id="fold" hidden>Collapse scenarios</button>
+      <button id="cols" hidden title="Show scenarios as a list or as GIVEN / WHEN / THEN columns (v)">Scenarios</button>
+      <button id="print" hidden title="Print the whole spec (p)">Print</button>
+      <button id="raw">Edit raw file</button>
+      <button id="save" class="primary" hidden>Save</button>
+      <button id="cancel" hidden>Cancel</button>
+    </div>
+    <div id="content"></div>
+    <textarea id="editor" hidden spellcheck="false"></textarea>
+  </main>
+</div>
+<div id="printarea"></div>
+<div id="help" hidden><div class="pbox helpbox"><h2>Keyboard shortcuts</h2>
+  <div class="keys">
+    <h3>Anywhere</h3>
+    <p><kbd>Ctrl</kbd> <kbd>K</kbd> jump to anything</p>
+    <p><kbd>/</kbd> search (on Requirements: focus the filter)</p>
+    <p><kbd>g</kbd> then <kbd>o</kbd> Overview · <kbd>d</kbd> Dashboard · <kbd>p</kbd> Pipeline · <kbd>t</kbd> Timeline · <kbd>c</kbd> Compare · <kbd>m</kbd> Matrix · <kbd>b</kbd> Branches (when several sources) · <kbd>f</kbd> Focus · <kbd>r</kbd> Requirements</p>
+    <p><kbd>?</kbd> this help · <kbd>Esc</kbd> close or leave a field</p>
+    <h3>On a spec page</h3>
+    <p><kbd>j</kbd> next requirement · <kbd>k</kbd> previous</p>
+    <p><kbd>e</kbd> edit it · <kbd>o</kbd> fold its scenarios · <kbd>y</kbd> copy its link</p>
+    <p><kbd>z</kbd> fold or unfold every scenario</p>
+    <p><kbd>v</kbd> scenarios as list or columns</p>
+    <p><kbd>p</kbd> print the selected requirement, or the whole spec if none is selected</p>
+    <p>In the edit form: <kbd>Ctrl</kbd> <kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel</p>
+    <h3>On Requirements</h3>
+    <p><kbd>j</kbd> <kbd>k</kbd> move in the list · <kbd>Enter</kbd> open</p>
+    <p><kbd>f</kbd> or <kbd>/</kbd> focus the filter · <kbd>c</kbd> next capability · <kbd>x</kbd> clear filters</p>
+    <p><kbd>1</kbd> current · <kbd>2</kbd> in progress · <kbd>3</kbd> archived</p>
+  </div>
+  <p class="help appver">OpenSpec Explorer <span id="appver"></span></p></div></div>
+<div id="settings" hidden><div class="pbox helpbox setbox" role="dialog" aria-labelledby="set-title">
+  <div class="sethead"><h2 id="set-title">Settings</h2><p class="hint">Remembered in this browser only. Nothing is written to the folder.</p></div>
+  <div class="setbody">
+  <section class="setgrp"><h3>Requirement IDs</h3>
+    <div class="field"><label for="set-ids">ID patterns</label>
+      <p class="help">One regular expression per line. An ID at the start of a requirement title becomes a tag; the same text anywhere becomes a link. Built in: <code>REQ-12</code>, <code>FR-3</code>, <code>ADR 0021</code>, <code>Matrix row 1-2</code>. Delete a line to turn one off.</p>
+      <textarea id="set-ids" rows="3" spellcheck="false"></textarea></div>
+    <div class="field"><label for="set-code">Code search link <span class="opt">optional</span></label>
+      <p class="help">A web address with <code>{id}</code> where the ID goes. Each ID then gets a search icon that opens it in a new tab.</p>
+      <input id="set-code" spellcheck="false" placeholder="https://example.com/search?q={id}">
+      <div class="agentbox"><p class="help">Tests and code can be found only if they carry the requirement's ID. Two lines ask AI agents to do it.</p>
+        <div class="agentstep"><div class="stephead"><span class="stepn">1</span> Give each new requirement an ID</div>
+          <p class="help">Put it in <code>openspec/config.yaml</code>, under <code>rules:</code> <code>specs:</code></p>
+          <div class="agentrule"><code id="set-idrule"></code><button id="set-copyidrule" type="button" class="mini">Copy</button></div>
+          <div id="set-idcheck" class="rulechecks" aria-live="polite" hidden></div></div>
+        <div class="agentstep"><div class="stephead"><span class="stepn">2</span> Write the ID in tests and code</div>
+          <p class="help">Put it in <code>openspec/config.yaml</code>, under <code>operations:</code> <code>apply:</code> <code>guidance:</code>, and in <code>CLAUDE.md</code> or <code>AGENTS.md</code> for work outside OpenSpec</p>
+          <div class="agentrule"><code id="set-rule"></code><button id="set-copyrule" type="button" class="mini">Copy</button></div>
+          <div id="set-rulecheck" class="rulechecks" aria-live="polite" hidden></div></div></div></div>
+  </section>
+  <section class="setgrp"><h3>Changes</h3>
+    <div class="field"><label for="set-later">"Not written yet" line in a proposal</label>
+      <p class="help">A regular expression for the line that introduces items still to be written. A change with such items is not ready to archive.</p>
+      <input id="set-later" spellcheck="false"></div>
+    <div class="field inline"><label for="set-stale">Quiet after</label>
+      <input id="set-stale" type="number" min="1" max="365" step="1"><span class="unit">days without an edit</span></div>
+    <p class="help">An in-progress change with no edit for that long is flagged on the Overview.</p>
+  </section>
+  <section class="setgrp"><h3>Checks</h3>
+    <label class="chk"><input type="checkbox" id="set-warn"> Warn when editing a main spec directly</label>
+    <label class="chk"><input type="checkbox" id="set-untraced"> Dashboard: list requirements no change explains</label>
+  </section>
+  <section class="setgrp" id="set-sources" hidden><h3>Sources</h3>
+    <p class="help">Each source is one openspec folder, for example one git worktree per branch. The label is only a name. The base is the source the others are compared with.</p>
+    <div id="set-srclist"></div>
+  </section>
+  </div>
+  <div class="setfoot"><p class="err" id="set-err" role="alert"></p>
+    <div class="row"><button id="set-reset" type="button">Reset to defaults</button><span class="grow"></span><button id="set-save" type="button" class="primary">Save</button><button id="set-cancel" type="button">Cancel</button></div></div>
+</div></div>
+<div id="palette" hidden><div class="pbox"><input id="pq" type="search" placeholder="Jump to a requirement, spec or change…" autocomplete="off"><ul id="pl"></ul><div class="pfoot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div></div>
+<script src="js/version.js"></script>
+<script src="js/parse.js"></script>
+<script src="js/sources.js"></script>
+<script src="js/branches.js"></script>
+<script src="js/scan.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/dashboard.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

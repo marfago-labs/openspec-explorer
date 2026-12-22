@@ -1,0 +1,53 @@
+# Releasing OpenSpec Explorer
+
+This guide is for maintainers. A release ships the same `app/` folder two ways:
+
+- **npm package** `openspec-explorer`: the `openspec-explorer` command serves the viewer on localhost and opens it (`bin/openspec-explorer.mjs`).
+- **Hosted copy**: `app/` on GitHub Pages.
+
+## How a release works
+
+npm versions are *staged*, not published directly. The release workflow uploads the version to npm's staging area, and it goes live only when a maintainer approves it with two-factor authentication. No npm token is stored in the repository: the workflow authenticates with npm trusted publishing (OIDC).
+
+A version tag (`v*`) starts two workflows:
+
+- `release.yml` checks that the tag matches `package.json`, runs `npm test`, shows the package contents, stages the version on npm, and creates a GitHub release with generated notes. npm adds provenance when the repository is public.
+- `pages.yml` runs `npm test`, then publishes `app/` to GitHub Pages.
+
+## Making a release
+
+1. Check that `npm test` passes and that `npm pack --dry-run` lists only `app/`, `bin/`, `package.json`, `README.md` and `LICENSE`. `test/unit/package.test.cjs` checks the package contents too.
+2. Bump the version, and push the commit and its tag:
+
+   ```sh
+   npm version patch        # or minor / major
+   git push --follow-tags
+   ```
+
+   `npm version` updates `package.json` and `app/js/version.js`, commits, and tags `vX.Y.Z`.
+3. When the Release workflow has passed, approve the staged version, either on npmjs.com (the package's **Staged Packages** tab) or from a terminal signed in as a maintainer:
+
+   ```sh
+   npm stage list openspec-explorer
+   npm stage approve <stage-id> --otp <code>   # or: npm stage reject <stage-id>
+   ```
+
+   Until it is approved, the version is not on npm.
+
+Staging needs npm 11.15 or later. The workflow updates npm if the runner's copy is older.
+
+## Repository settings the workflows rely on
+
+- **npm trusted publisher** (npmjs.com, package › Settings › Trusted publisher › GitHub Actions): owner `marfago-labs`, repository `openspec-explorer`, workflow `release.yml`, environment `npm`. Leave **Allow npm publish** and **Allow npm dist-tag** unticked, so the workflow can only stage. Set publishing access to "Require two-factor authentication and disallow tokens".
+- **GitHub Pages** (repository Settings › Pages): Source *GitHub Actions*.
+- **Optional approval in GitHub** (repository Settings › Environments › `npm` › Required reviewers): each release workflow then waits for a reviewer before it runs.
+
+## How users get updates
+
+- `npx openspec-explorer@latest` runs the newest version; plain `npx openspec-explorer` may reuse a cached one. A global install (`npm i -g openspec-explorer`) updates with `npm update -g openspec-explorer`.
+- The hosted copy and installed apps update on the next reload, because the service worker fetches from the network first. Its cache, named after the version, is used only offline.
+- The help dialog (`?`) shows the version, so users can report what they run.
+
+## Changing the icons
+
+Edit `app/icons/icon.svg`, and `icon-maskable.svg`, which must keep its marks inside the middle 80%. Then run `npm run icons` to render the PNGs with the installed Edge (set `BROWSER=chrome` to use Chrome), and commit the PNGs.

@@ -1,0 +1,1669 @@
+"use strict";
+// OpenSpec Explorer UI. No dependencies, no server logic: reads and writes the picked
+// folder through the File System Access API (Chrome / Edge).
+
+const P = window.SpecParse;
+const L = window.SpecLogic;
+const S = window.SpecSources;
+const SB = window.SpecBranches;
+const { STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr } = L;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const enc = encodeURIComponent;
+
+// ---------- icons: one inline SVG set (stroke follows the text colour, so both themes work) ----------
+const ICONS = {
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01"/>',
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+  focus: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  pipeline: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="6" rx="1"/>',
+  timeline: '<path d="M4 6h8M8 12h12M4 18h10"/>',
+  compare: '<path d="M8 3L4 7l4 4M4 7h12M16 21l4-4-4-4M20 17H8"/>',
+  branches: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-12 6"/>',
+  matrix: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>',
+  change: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 5-12 3-12 7"/>',
+  done: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
+  chevron: '<path d="M9 6l6 6-6 6"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  warn: '<path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5h.01"/>',
+};
+const icon = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`;
+document.querySelectorAll("i[data-ic]").forEach((el) => { el.outerHTML = icon(el.dataset.ic); });
+
+let files = new Map(); // path -> { handle, text }
+let idx = null;        // result of P.buildIndex
+let rootDir = null;    // the folder the user picked (it may hold one openspec folder or several)
+
+// ---------- sources: one openspec folder each (for example one git worktree per branch) ----------
+// files / idx always belong to the active source, so every page works on one source at a time.
+let sources = [];      // [{ key, folder, dir, parent, files, label, branch?, detached? }]
+let activeKey = "";
+let gitRefs = { local: [], remote: [], checkedOut: [] };   // branch names git knows, when a main repo's .git was readable
+let scans = new Map();  // SC-09 source key -> the last code scan of that source's folder, until the folder is reloaded
+let originHead = "";   // the default branch git reports, when a main repo's .git was readable
+const SRC_ACTIVE_KEY = "sv-source", SRC_BASE_KEY = "sv-base", SRC_LABELS_KEY = "sv-sources";
+const srcOverrides = () => { try { return JSON.parse(localStorage.getItem(SRC_LABELS_KEY) || "{}") || {}; } catch { return {}; } };
+const activeSrc = () => sources.find((x) => x.key === activeKey) || null;
+const shownSources = () => S.visible(sources, srcOverrides());      // hidden sources stay loaded but are not offered
+const baseKey = () => S.pickBase(shownSources(), { saved: localStorage.getItem(SRC_BASE_KEY), originHead });
+const srcTag = () => (shownSources().length > 1 && activeSrc() ? ` (${activeSrc().label})` : "");
+function relabel() { const labels = S.labelAll(sources, srcOverrides()); sources.forEach((x, i) => { x.label = labels[i]; }); }
+const rq = { q: "", exact: false, cap: "", scope: { current: true, flight: true, archive: false } }; // exact: query came from a clicked reference, so "row 1" must not match "row 12"
+
+// ---------- folder access ----------
+
+async function walk(dir, prefix, into) {
+  for await (const [name, h] of dir.entries()) {
+    if (h.kind === "directory") {
+      if (name !== "node_modules" && name !== ".git") await walk(h, prefix + name + "/", into);
+    } else if (/\.(md|ya?ml)$/.test(name)) {
+      const file = await h.getFile();
+      into.set(prefix + name, { handle: h, text: await file.text(), mtime: file.lastModified || 0 });
+    }
+  }
+}
+
+// What did the user pick? The openspec folder itself, a folder holding one, or a folder holding several
+// (for example the folder next to which every git worktree sits). Looks two levels down, no deeper.
+const quietDir = (n) => !n.startsWith(".") && n !== "node_modules";
+async function subdirs(dir) { const out = []; for await (const [n, h] of dir.entries()) if (h.kind === "directory" && quietDir(n)) out.push([n, h]); return out; }
+async function openspecIn(dir) { try { return await dir.getDirectoryHandle("openspec"); } catch { return null; } }
+async function discover(dir) {
+  const names = []; for await (const [n] of dir.entries()) names.push(n);
+  if (dir.name === "openspec") return [{ key: ".", folder: dir.name, dir, parent: null }];
+  if (names.includes("openspec")) { const o = await openspecIn(dir); if (o) return [{ key: ".", folder: dir.name, dir: o, parent: dir }]; }
+  if (S.looksLikeOpenspec(names)) return [{ key: ".", folder: dir.name, dir, parent: null }];
+  const found = [];
+  for (const [n, h] of await subdirs(dir)) {
+    const o = await openspecIn(h);
+    if (o) found.push({ key: n, folder: n, dir: o, parent: h });
+    else for (const [n2, h2] of await subdirs(h)) { const o2 = await openspecIn(h2); if (o2) found.push({ key: n + "/" + n2, folder: n2, dir: o2, parent: h2 }); }
+    if (found.length >= 40) break;
+  }
+  return found.length ? found : [{ key: ".", folder: dir.name, dir, parent: null }];
+}
+
+// the branch of a source from git's own files, when they can be read; otherwise nothing is known and the folder name is the label
+async function readAt(dir, path) {
+  const parts = path.split("/"); let d = dir;
+  for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
+  return (await (await d.getFileHandle(parts[parts.length - 1])).getFile()).text();
+}
+async function readGit(src, picked) {
+  if (!src.parent) return {};
+  let gitDir = null, isMain = false;
+  try { gitDir = await src.parent.getDirectoryHandle(".git"); isMain = true; }
+  catch {
+    try {   // a worktree: ".git" is a file pointing at a folder that has to sit inside what the user picked
+      const gd = S.parseGitdirFile(await readAt(src.parent, ".git")), segs = gd && S.segmentsWithin(gd, picked.name);
+      if (segs) { let d = picked; for (const g of segs) d = await d.getDirectoryHandle(g); gitDir = d; }
+    } catch { /* not readable: no label from git */ }
+  }
+  if (!gitDir) return {};
+  const out = {};
+  try { Object.assign(out, S.parseHead(await readAt(gitDir, "HEAD")) || {}); } catch { /* no HEAD */ }
+  if (isMain) {
+    try { out.originHead = S.originHeadBranch(await readAt(gitDir, "refs/remotes/origin/HEAD")); } catch { /* no remote */ }
+    out.refs = await readRefs(gitDir);
+  }
+  return out;
+}
+// every ref name the main .git holds (loose files and packed-refs), plus the branches checked out in its worktrees
+async function readRefs(gitDir) {
+  const local = [], remote = [], checkedOut = [];
+  const walkRefs = async (dir, prefix, into, budget) => {
+    for await (const [name, h] of dir.entries()) {
+      if (budget.n-- <= 0) return;
+      if (h.kind === "directory") await walkRefs(h, prefix + name + "/", into, budget);
+      else into.push(prefix + name);
+    }
+  };
+  try { await walkRefs(await (await gitDir.getDirectoryHandle("refs")).getDirectoryHandle("heads"), "", local, { n: 500 }); } catch { /* none */ }
+  try {
+    const rem = await (await gitDir.getDirectoryHandle("refs")).getDirectoryHandle("remotes");
+    for await (const [name, h] of rem.entries()) if (h.kind === "directory") await walkRefs(h, "", remote, { n: 500 });
+  } catch { /* none */ }
+  try { const p = S.parsePackedRefs(await readAt(gitDir, "packed-refs")); local.push(...p.local); remote.push(...p.remote); } catch { /* none */ }
+  try {
+    const wt = await gitDir.getDirectoryHandle("worktrees");
+    for await (const [, h] of wt.entries()) if (h.kind === "directory") {
+      try { const b = S.parseHead(await readAt(h, "HEAD")); if (b && b.branch) checkedOut.push(b.branch); } catch { /* no HEAD */ }
+    }
+  } catch { /* no worktrees */ }
+  try { const b = S.parseHead(await readAt(gitDir, "HEAD")); if (b && b.branch) checkedOut.push(b.branch); } catch { /* no HEAD */ }
+  return { local, remote, checkedOut };
+}
+
+const idb = {
+  open: () => new Promise((res, rej) => {
+    const r = indexedDB.open("openspec-explorer", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("h");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }),
+  async get() {
+    try {
+      const db = await this.open();
+      return await new Promise((res) => { const q = db.transaction("h").objectStore("h").get("dir"); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+    } catch { return null; }
+  },
+  async set(v) {
+    try { const db = await this.open(); db.transaction("h", "readwrite").objectStore("h").put(v, "dir"); } catch { /* handle not storable: ignore */ }
+  },
+};
+
+// A spinner while a folder is read, so a slow disk does not look like a frozen page.
+const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+async function busy(on, text) {
+  document.body.classList.toggle("busy", on);
+  let el = $("busy");
+  if (!on) { if (el) el.hidden = true; return; }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "busy"; el.setAttribute("role", "status");
+    el.innerHTML = `<span class="spin" aria-hidden="true"></span><span class="bt"></span>`;
+    document.body.appendChild(el);
+  }
+  el.hidden = false;
+  el.querySelector(".bt").textContent = text;
+  await frame();   // let the browser paint the spinner before the reading starts
+}
+
+async function loadDir(dir) {
+  const status = $("status");
+  try {
+    status.textContent = "Reading " + dir.name + " ...";
+    await busy(true, "Reading " + dir.name + " ...");
+    const loaded = [];
+    const found = await discover(dir);
+    let n = 0;
+    for (const f of found) {
+      n++;
+      if (found.length > 1) await busy(true, `Reading ${f.folder} (${n} of ${found.length}) ...`);
+      const m = new Map(); await walk(f.dir, "", m); if (m.size) loaded.push({ ...f, files: m });
+    }
+    if (!loaded.length) {
+      status.textContent = `No .md or .yaml files found in "${dir.name}". Pick an openspec folder, or a folder that holds one or more.`;
+      return;
+    }
+    loaded.sort((a, b) => a.key.localeCompare(b.key));   // the same order whatever the file system returns
+    if (loaded.length > 1) await busy(true, "Reading git info ...");
+    for (const x of loaded) Object.assign(x, await readGit(x, dir));
+    rootDir = dir;
+    sources = loaded;
+    scans = new Map();
+    originHead = loaded.map((x) => x.originHead).find(Boolean) || "";
+    gitRefs = loaded.map((x) => x.refs).filter(Boolean).reduce((a, r) => ({ local: [...a.local, ...r.local], remote: [...a.remote, ...r.remote], checkedOut: [...a.checkedOut, ...r.checkedOut] }), { local: [], remote: [], checkedOut: [] });
+    relabel();
+    idb.set(dir);
+    $("reload").hidden = false;
+    $("reopen").hidden = true;
+    const wanted = localStorage.getItem(SRC_ACTIVE_KEY);
+    activeKey = shownSources().some((x) => x.key === wanted) ? wanted : baseKey();
+    files = activeSrc().files;
+    rebuild();
+    renderSourceSwitch();
+    sourceStatus();
+    render();
+  } catch (e) {
+    status.textContent = `Error: ${e.name}: ${e.message}`;
+    console.error(e);
+  } finally {
+    busy(false);
+  }
+}
+
+// the folder the user picked, then what is shown from it
+function sourceStatus() {
+  const a = activeSrc();
+  const n = shownSources().length;
+  const name = n > 1 ? a.label : a.label === "openspec" || !a.label ? a.dir.name : a.label;
+  const picked = rootDir && rootDir.name !== name ? `${rootDir.name} › ` : "";
+  $("status").textContent = `${picked}${name}: ${files.size} files${n > 1 ? ` · ${n} sources` : ""}`;
+  $("status").title = rootDir ? `Picked folder: ${rootDir.name}` : "";
+}
+// SC-13 the scanned folder, as a path from the picked folder: "work/my-repo"
+const scanPath = (x) => (x.key === "." ? rootDir.name : `${rootDir.name}/${x.key}`);
+function renderSourceSwitch() {
+  const el = $("srcsel"), base = baseKey();
+  const shown = shownSources();
+  el.hidden = shown.length < 2;
+  el.innerHTML = [...shown].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" })).map((x) => `<option value="${esc(x.key)}" ${x.key === activeKey ? "selected" : ""}>${esc(x.label)}${x.key === base ? " (base)" : ""}</option>`).join("");
+  el.title = "Which openspec folder (for example which branch) you are looking at";
+}
+function useSource(key) {
+  const x = shownSources().find((y) => y.key === key); if (!x) return;
+  activeKey = key; localStorage.setItem(SRC_ACTIVE_KEY, key);
+  files = x.files;
+  rebuild();
+  renderSourceSwitch(); sourceStatus(); render();
+}
+
+async function pickFolder() {
+  let dir;
+  try { dir = await window.showDirectoryPicker({ mode: "readwrite" }); }
+  catch (e) {
+    $("status").textContent = e.name === "AbortError" ? "No folder picked." : `Folder refused: ${e.name}: ${e.message}`;
+    return;
+  }
+  await loadDir(dir);
+}
+$("srcsel").onchange = (e) => useSource(e.target.value);
+
+function rebuild() { idx = P.buildIndex(files); renderTree(); }
+
+// What every file said when the page was last drawn. An edit is only saved if the file still says that,
+// so a save never rests on a form, editor or checkbox list that was drawn from older text.
+let drawn = new Map();
+const snapshot = () => { drawn = new Map([...files].map(([p, f]) => [p, f.text])); };
+const STALE = "The file changed on disk since this page was drawn, so nothing was saved. The file was reloaded";
+async function writeFile(path, text) {
+  const f = files.get(path);
+  const onDisk = await (await f.handle.getFile()).text();
+  if (onDisk !== f.text || drawn.get(path) !== f.text) {
+    f.text = onDisk;
+    rebuild();
+    const e = new Error(STALE + ".");
+    e.stale = true;
+    throw e;
+  }
+  const w = await f.handle.createWritable();
+  await w.write(text);
+  await w.close();
+  f.text = text;
+  f.mtime = Date.now();
+  drawn.set(path, text);
+  rebuild();
+}
+
+// ---------- text rendering ----------
+
+// ---------- settings (how this team writes IDs; remembered in the browser) ----------
+
+const SETTINGS_KEY = "sv-settings";
+// RL-01 RL-06 codeSearch is empty by default, and like every setting it is kept in this browser only
+const settingsDefaults = () => ({ ...P.DEFAULTS, warnMain: true, untraced: true, staleDays: 7, codeSearch: "" });
+let settings = (() => { try { return { ...settingsDefaults(), ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch { return settingsDefaults(); } })();
+let REF_RE = /(?!)/g;
+// RL-04 ID tags, each with a small "search the code" icon when the Code search link setting is filled in
+function idTags(ids, sep = "") {
+  return ids.map((i) => {
+    const href = L.codeLink(settings.codeSearch, i);
+    const t = `Search the code for ${i}`;
+    return `<span class="id">${esc(i)}</span>` + (href ? `<a class="codelink" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(t)}" aria-label="${esc(t)}">${icon("search")}</a>` : "");
+  }).join(sep);
+}
+function applySettings() {
+  P.configure(settings);
+  const src = settings.ids.filter((s) => s && s.trim()).map((s) => "(?:" + s.trim() + ")");
+  REF_RE = src.length ? new RegExp("\\b(?:" + src.join("|") + ")\\b", "g") : /(?!)/g;
+}
+applySettings();
+const NOT_REF = /^(SHA|UTF|ISO|RFC|TLS|AES|MD)-/;
+
+function normRef(ref) {
+  let m;
+  if ((m = ref.match(/^ADR[ -](\d+)$/))) return "ADR " + m[1];
+  return ref.replace(/\s+/g, " ");
+}
+
+const linkify = (s) => s.replace(REF_RE, (m) => NOT_REF.test(m) ? m : `<a class="ref" data-ref="${esc(m)}">${m}</a>`);
+
+function inline(s, links = true) {
+  const lk = links ? linkify : (x) => x;
+  return s.split(/(`[^`]*`|\*\*[^*]+\*\*)/).map((part) => {
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 1) return `<code>${esc(part.slice(1, -1))}</code>`;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 3) return `<b>${lk(esc(part.slice(2, -2)))}</b>`;
+    return lk(esc(part));
+  }).join("");
+}
+
+function stepHtml(line) {
+  const m = line.match(/^- \*\*(GIVEN|WHEN|THEN|AND)\*\*\s*(.*)$/);
+  return m ? `<li class="step"><b class="${m[1].toLowerCase()}">${m[1]}</b>${inline(m[2])}</li>` : `<li>${inline(line.replace(/^- /, ""))}</li>`;
+}
+
+// GIVEN / WHEN / THEN as three columns; AND stays with the phase it follows
+function stepCols(steps) {
+  const cols = { given: [], when: [], then: [] };
+  let cur = "given";
+  for (const line of steps) {
+    const m = line.match(/^- \*\*(GIVEN|WHEN|THEN|AND)\*\*\s*(.*)$/);
+    if (!m) { cols[cur].push(`<li>${inline(line.replace(/^- /, ""))}</li>`); continue; }
+    if (m[1] !== "AND") cur = m[1].toLowerCase();
+    cols[cur].push(`<li>${m[1] === "AND" ? `<b class="and">AND</b>` : ""}${inline(m[2])}</li>`);
+  }
+  return `<div class="sccols">${["given", "when", "then"].map((k) => `<div class="sccol k-${k}"><h5>${k.toUpperCase()}</h5>${cols[k].length ? `<ul>${cols[k].join("")}</ul>` : `<p class="none">–</p>`}</div>`).join("")}</div>`;
+}
+
+function mdHtml(md) {
+  const out = [];
+  let inList = false, inCode = false;
+  const close = () => { if (inList) { out.push("</ul>"); inList = false; } };
+  for (const line of md.split(/\r?\n/)) {
+    if (line.startsWith("```")) { close(); out.push(inCode ? "</pre>" : "<pre>"); inCode = !inCode; continue; }
+    if (inCode) { out.push(esc(line) + "\n"); continue; }
+    let m;
+    if ((m = line.match(/^(#{1,6})\s+(.*)/))) { close(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
+    else if ((m = line.match(/^\s*[-*]\s+(?:\[( |x|X)\]\s+)?(.*)/))) {
+      if (!inList) { out.push("<ul>"); inList = true; }
+      if (m[1] !== undefined) out.push(`<li class="task"><input type="checkbox" disabled ${m[1] !== " " ? "checked" : ""}> ${inline(m[2])}</li>`);
+      else out.push(stepHtml(line.trim()));
+    } else if (line.trim()) { close(); out.push(`<p>${inline(line)}</p>`); }
+    else close();
+  }
+  close();
+  return out.join("\n");
+}
+
+const bar = (done, total) => {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  return `<span class="bar" title="${done} of ${total}"><i style="width:${pct}%"></i></span>`;
+};
+const trunc = (s, n) => (s.length > n ? s.slice(0, n).replace(/\s+\S*$/, "") + "…" : s);
+const fileUrl = (path, i) => `/f/${enc(path)}${i != null ? "?r=" + i : ""}`;
+const kindChip = (k) => (k ? `<span class="kind ${k.toLowerCase()}">${k}</span>` : "");
+
+// ---------- navigation ----------
+
+function parseHash() {
+  const raw = location.hash.slice(1) || "/";
+  const [p, qs] = raw.split("?");
+  return { parts: p.split("/").slice(1).map(decodeURIComponent), params: new URLSearchParams(qs || ""), raw };
+}
+
+function go(url) {
+  if (location.hash === "#" + url) render(); else location.hash = url;
+}
+
+function openRef(ref) {
+  const n = normRef(ref);
+  const hits = idx.reqs.filter((r) => r.scope === "current" && r.ids.includes(n));
+  if (hits.length === 1) return go(fileUrl(hits[0].path, hits[0].index));
+  rq.q = n; rq.exact = true; rq.cap = "";
+  go("/reqs");
+}
+
+function renderTree() {
+  const t = $("tree");
+  if (!idx) return;
+  const cur = location.hash.slice(1) || "/";
+  const a = (url, label, n, ic, hint) => `<a data-go="${esc(url)}" data-q="${esc(label.toLowerCase())}" ${hint ? `title="${esc(label)} (${hint})"` : `title="${esc(label)}"`} class="${cur.split("?")[0] === url.split("?")[0] ? "active" : ""}">${icon(ic || "file")}<span class="lab">${esc(label)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
+  const sec = (key, ic, title, n, body, dflt = true) => `<details class="nsec" data-sec="${key}" ${(navState[key] ?? dflt) ? "open" : ""}><summary>${icon("chevron", "chev")}${icon(ic)}<span class="lab">${title}</span>${n != null ? `<span class="n">${n}</span>` : ""}</summary>${body}</details>`;
+  const changes = [...idx.changes.values()];
+  const active = changes.filter((c) => !c.archived), archived = changes.filter((c) => c.archived).reverse();
+  const count = (cap) => idx.reqs.filter((r) => r.scope === "current" && r.cap === cap).length;
+  const fc = focusChange(), fs = focusScope();
+  const specList = [...idx.caps.values()].filter((c) => !fs || fs.has(c.name));
+  const activeList = active.filter((c) => !fs || c === fc);
+  t.innerHTML =
+    `<div class="tfilter">${icon("search")}<input id="tq" type="search" placeholder="Filter the menu…" aria-label="Filter the menu" autocomplete="off" value="${esc(treeQ)}"></div>` +
+    `<div class="nviews">` +
+    a("/", "Overview", null, "home", "g o") + a("/focus", "Focus", fc ? `${fc.tasks.done}/${fc.tasks.total}` : null, "focus", "g f") +
+    (fc ? `<div class="fbox"><span class="fname">◎ ${esc(shortName(fc))}</span><button data-fmode="${fs ? 0 : 1}" class="mini ${fs ? "primary" : ""}">${fs ? "Scoped: show all" : "Scope to focus"}</button></div>` : "") +
+    a("/dashboard", "Dashboard", null, "dashboard", "g d") + a("/pipeline", "Pipeline", active.length, "pipeline", "g p") + a("/timeline", "Timeline", null, "timeline", "g t") +
+    a("/compare", "Compare", null, "compare", "g c") + a("/matrix", "Matrix", null, "matrix", "g m") +
+    (shownSources().length > 1 ? a("/branches", "Branches", shownSources().length, "branches", "g b") : "") +
+    a("/reqs", "All requirements", idx.reqs.filter((r) => r.scope === "current").length, "list", "g r") + `</div>` +
+    sec("specs", "file", "Specs", specList.length, specList.map((c) => a(fileUrl(c.path), c.name, count(c.name), "file")).join("")) +
+    sec("changes", "change", "Active changes", activeList.length, activeList.map((c) => a("/c/" + enc(c.name), c.name, `${c.tasks.done}/${c.tasks.total}`, c.tasks.total && c.tasks.done === c.tasks.total ? "done" : "change")).join("") || `<p class="hint">None.</p>`) +
+    (fs ? "" : sec("archive", "archive", "Archive", archived.length, archived.map((c) => a("/c/" + enc(c.name), c.name, null, "archive")).join(""), false)) +
+    (idx.other.length && !fs ? sec("other", "gear", "Other", idx.other.length, idx.other.map((p) => a(fileUrl(p), p, null, "gear")).join("")) : "") +
+    `<p class="hint nomatch" hidden>Nothing matches.</p>`;
+  filterTree();
+}
+// remembered open / closed state of each menu section, and the menu filter
+const NAV_KEY = "sv-nav";
+let navState = {}; try { navState = JSON.parse(localStorage.getItem(NAV_KEY) || "{}") || {}; } catch { navState = {}; }
+let treeQ = "";
+function filterTree() {
+  const t = $("tree"), q = treeQ.trim().toLowerCase();
+  let any = false;
+  t.querySelectorAll("a[data-q]").forEach((el) => { const hit = !q || el.dataset.q.includes(q); el.hidden = !hit; if (hit) any = true; });
+  t.querySelectorAll("details.nsec").forEach((d) => {
+    const hits = [...d.querySelectorAll("a[data-q]")].some((el) => !el.hidden);
+    d.hidden = !!q && !hits;
+    if (q && hits) d.open = true;                       // while filtering, show the matches
+    else if (!q) d.open = navState[d.dataset.sec] ?? d.dataset.sec !== "archive";
+  });
+  const nm = t.querySelector(".nomatch"); if (nm) nm.hidden = !q || any;
+  const nv = t.querySelector(".nviews"); if (nv) nv.hidden = !!q && ![...nv.querySelectorAll("a[data-q]")].some((el) => !el.hidden);
+}
+$("tree").addEventListener("input", (e) => { if (e.target.id === "tq") { treeQ = e.target.value; filterTree(); } });
+$("tree").addEventListener("toggle", (e) => {
+  const d = e.target; if (!d.matches || !d.matches("details.nsec") || treeQ.trim()) return;
+  navState[d.dataset.sec] = d.open; localStorage.setItem(NAV_KEY, JSON.stringify(navState));
+}, true);
+
+// ---------- views ----------
+
+// ----- focus: the one change you are working on
+
+const FOCUS_KEY = "sv-focus", FOCUSMODE_KEY = "sv-focusmode";
+let focusName = localStorage.getItem(FOCUS_KEY) || "";      // "" = not chosen yet, "none" = chose no focus
+let focusMode = localStorage.getItem(FOCUSMODE_KEY) === "1"; // scope the sidebar, requirements and matrix to the focus
+function focusChange() {
+  if (!idx || focusName === "none") return null;
+  if (focusName && idx.changes.has(focusName) && !idx.changes.get(focusName).archived) return idx.changes.get(focusName);
+  const act = [...idx.changes.values()].filter((c) => !c.archived);
+  return act.length === 1 ? act[0] : null;                  // the only change in progress is the obvious focus
+}
+const focusScope = () => { const f = focusMode && focusChange(); return f ? new Set(f.specs.map((s) => s.name)) : null; };
+function setFocus(name) { focusName = name || "none"; localStorage.setItem(FOCUS_KEY, focusName); render(); }
+function setFocusMode(on) { focusMode = on; localStorage.setItem(FOCUSMODE_KEY, on ? "1" : "0"); render(); }
+function scopeBar() {
+  const f = focusChange(), s = focusScope();
+  return s ? `<p class="scopebar">◎ Scoped to the focus <a data-go="/focus"><b>${esc(shortName(f))}</b></a>: showing ${[...s].map(esc).join(", ")} only. <button data-fmode="0">Show everything</button></p>` : "";
+}
+const ago = (ms) => L.ago(ms, Date.now());
+
+const FTAB_KEY = "sv-focustab";
+function viewFocus(params) {
+  const c = focusChange();
+  const act = [...idx.changes.values()].filter((x) => !x.archived);
+  if (!c) {
+    return setView(`<h1>Focus</h1><p class="meta">Pick the change you are working on now. This page then shows only what matters for it, and you can scope the rest of the viewer to it.</p>
+      ${act.length ? `<div class="cards">${act.map((x) => `<div class="card"><h3>${esc(x.name)}</h3><p>${inline(trunc(x.why || "", 160), false)}</p>
+        <div class="meta">${bar(x.tasks.done, x.tasks.total)} ${x.tasks.done}/${x.tasks.total} tasks</div><p><button class="primary" data-fpick="${esc(x.name)}">Focus on this</button></p></div>`).join("")}</div>`
+        : `<p class="hint">No change is in progress.</p>`}`);
+  }
+  const tp = c.files.find((p) => /tasks\.md$/.test(p)) || "";
+  let n = 0;
+  const flat = c.tasks.groups.flatMap((g) => g.items.map((x) => ({ ...x, group: g.title, i: n++ })));
+  const open = flat.filter((x) => !x.done), NEXT = 8;
+  const mine = idx.reqs.filter((r) => r.change === c.name);
+  const key = (r) => r.cap + "|" + r.title;
+  const others = act.filter((o) => o !== c).map((o) => {
+    const theirs = idx.reqs.filter((r) => r.change === o.name);
+    const shared = mine.filter((r) => theirs.some((t) => key(t) === key(r))).map((r) => ({ r, t: theirs.find((t) => key(t) === key(r)) }));
+    const caps = c.specs.filter((s) => o.specs.some((x) => x.name === s.name)).map((s) => s.name);
+    return { o, shared, caps };
+  }).filter((x) => x.shared.length || x.caps.length);
+  const tabs = [
+    { id: "tasks", label: "Next tasks", n: open.length },
+    { id: "specs", label: "Specs", n: c.specs.length },
+    { id: "overlap", label: "Overlap", n: others.length },
+    { id: "recent", label: "Last edited" },
+  ];
+  const asked = (params && params.get("tab")) || localStorage.getItem(FTAB_KEY) || "tasks";
+  const tab = (tabs.find((t) => t.id === asked) || tabs[0]).id;
+  if (params && params.get("tab")) localStorage.setItem(FTAB_KEY, tab);
+  const body = {
+    tasks: () => (open.length ? `<ul class="tasks" data-path="${esc(tp)}">${open.slice(0, NEXT).map((x) =>
+      `<li class="task"><label><input type="checkbox" data-task="${x.i}"> ${inline(x.text)}</label> <span class="tgroup">${esc(x.group)}</span></li>`).join("")}</ul>
+      ${open.length > NEXT ? `<p class="hint">and ${open.length - NEXT} more in <a data-go="/c/${enc(c.name)}?tab=tasks">the full change</a>.</p>` : ""}<p class="hint">Tick a box to write it to tasks.md.</p>`
+      : `<p class="none">${!flat.length ? "This change has no tasks yet." : c.later.length || c.specs.some((s) => s.state === "planned") ? "Every task is done, but the proposal still lists items that are not written yet." : "Every task is done. This change is ready to archive."}</p>`),
+    specs: () => specRows(c, true) || `<p class="none">This change names no specs.</p>`,
+    overlap: () => others.length ? others.map(({ o, shared, caps }) => `<div class="ovl"><h3><a data-go="/c/${enc(o.name)}">${esc(o.name)}</a> <small>${shared.length} requirement${shared.length === 1 ? "" : "s"} in common</small></h3>
+        ${shared.length ? `<ul class="plain clk">${shared.map(({ r, t }) => `<li data-go="${esc(fileUrl(t.path, t.index))}">${r.ids.map((i) => `<span class="id">${esc(i)}</span>`).join("")} ${esc(r.name)} ${kindChip(r.kind)} <span class="meta">here</span> ${kindChip(t.kind)} <span class="meta">there</span></li>`).join("")}</ul>` : ""}
+        <p class="meta">Also touches: ${caps.map(esc).join(", ")}</p> <a data-go="/compare?a=${enc(c.name)}&b=${enc(o.name)}">Compare the two</a></div>`).join("")
+      : `<p class="none">No other change in progress touches the same specs.</p>`,
+    recent: () => (datesInfo().ok ? `<ul class="plain" id="flast"><li class="hint">Reading file dates…</li></ul>` : datesNote()),
+  }[tab]();
+  setView(`<h1>Focus <small>${esc(shortName(c))}</small></h1>
+    <div class="fpick"><label>Working on <select id="fsel">${act.map((x) => `<option value="${esc(x.name)}" ${x === c ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      <button data-fmode="${focusMode ? 0 : 1}" class="${focusMode ? "primary" : ""}" title="Limit the sidebar, Requirements and Matrix to this change's specs">${focusMode ? "◎ Scoped to this change" : "Scope the viewer to this change"}</button>
+      <button data-fpick="none">Clear focus</button></div>
+    ${stageStrip(c)}
+    <div class="stats"><a class="chip ${c.tasks.total && c.tasks.done === c.tasks.total ? "done" : ""}" data-go="/focus?tab=tasks" title="Show the next tasks">${c.tasks.done} / ${c.tasks.total} tasks ${bar(c.tasks.done, c.tasks.total)}</a>
+      <a class="chip" data-go="/c/${enc(c.name)}">Open the full change</a></div>
+    ${c.why ? `<p class="lead">${inline(trunc(c.why, 280), false)}</p>` : ""}
+    ${(() => { const r = readiness(c); return `<p class="rdyline ${r.passed === r.checks.length ? "ok" : "open"}">${r.passed === r.checks.length ? "✓ Ready" : "▲ Not ready"} to archive: ${r.passed} of ${r.checks.length} checks pass. <a data-go="/c/${enc(c.name)}?tab=overview">See the checklist</a></p>`; })()}
+    <div class="mtabs ctabs" role="tablist">${tabs.map((t) => `<a role="tab" aria-selected="${t.id === tab}" class="${t.id === tab ? "on" : ""}" data-go="/focus?tab=${t.id}">${t.label}${t.n != null ? ` <span class="n">${t.n}</span>` : ""}</a>`).join("")}</div>
+    <div class="ctab">${body}</div>`);
+  // file dates come from the files themselves, so they show edits made outside the viewer too
+  if (tab === "recent" && datesInfo().ok) Promise.all(c.files.map(async (p) => { try { const f = await files.get(p).handle.getFile(); return f.lastModified ? { p, t: f.lastModified } : null; } catch { return null; } }))
+    .then((rs) => {
+      const el = $("flast"); if (!el) return;
+      const list = rs.filter(Boolean).sort((x, y) => y.t - x.t).slice(0, 8);
+      el.innerHTML = list.length ? list.map(({ p, t }) => `<li><a data-go="${esc(fileUrl(p))}">${esc(p.replace(/^changes\/(archive\/)?[^/]+\//, ""))}</a> <span class="meta">${ago(t)}</span></li>`).join("") : `<li class="hint">The browser gave no file dates.</li>`;
+    });
+}
+
+// ----- pipeline: where every change stands
+
+// artifacts the change has, in OpenSpec order
+function artifacts(c) {
+  return [["Proposal", !!c.proposal], ["Design", !!c.design], ["Specs", c.deltas.length > 0], ["Tasks", c.tasks.total > 0]];
+}
+function artifactStrip(c) {
+  return `<span class="arts">${artifacts(c).map(([n, ok]) => `<span class="art ${ok ? "yes" : "no"}" title="${n}: ${ok ? "present" : "missing"}">${ok ? "✓" : "–"} ${n}</span>`).join("")}</span>`;
+}
+const SPEC_STATE = {
+  planned: { icon: "○", label: "Planned", help: "Named in the proposal, no requirements written yet" },
+  drafting: { icon: "◐", label: "Drafting", help: "Requirements written in this change, not yet in the main specs" },
+  ready: { icon: "●", label: "Merges on archive", help: "Written, and every task of the change is done. It joins the main specs when the change is archived" },
+  merged: { icon: "✓", label: "In specs", help: "Part of the main specs" },
+};
+function specRows(c, withNames) {
+  if (!c.specs.length && !c.later.length) return "";
+  return `<ul class="specrows">${c.specs.map((x) => {
+    const key = specKey(c, x), st = SPEC_STATE[key];
+    const names = withNames && x.path ? idx.reqs.filter((r) => r.change === c.name && r.cap === x.name).map((r) => `<li data-go="${esc(fileUrl(r.path, r.index))}">${kindChip(r.kind)} ${r.ids.map((i) => `<span class="id">${esc(i)}</span>`).join("")} ${esc(r.name)}</li>`).join("") : "";
+    return `<li class="srow ${key}"><span class="sstate" title="${esc(st.help)}"><span class="ic">${st.icon}</span>${st.label}</span>
+      <span class="sname">${x.path && withNames ? `<a data-go="${esc(fileUrl(x.path))}">${esc(x.name)}</a>` : esc(x.name)}</span>
+      <span class="scount">${esc(specCounts(x) || (x.state === "planned" ? "nothing written" : ""))}</span>
+      ${withNames && x.desc ? `<span class="sdesc">${inline(x.desc, false)}</span>` : ""}
+      ${names ? `<ul class="snames">${names}</ul>` : ""}</li>`;
+  }).join("")}${c.later.length ? `<li class="srow later"><span class="sstate"><span class="ic">○</span>Later</span><span class="sname">${c.later.length} more to write</span>${withNames ? `<ul class="snames plain">${c.later.map((t) => `<li>${inline(t, false)}</li>`).join("")}</ul>` : ""}</li>` : ""}</ul>`;
+}
+function stageStrip(c) {
+  const at = STAGES.findIndex((x) => x.id === stageOf(c));
+  return `<ol class="stages">${STAGES.map((x, i) => `<li class="${i < at ? "past" : i === at ? "now" : ""}"><span class="ic">${i < at ? "✓" : x.icon}</span>${x.label}</li>`).join("")}</ol>`;
+}
+
+// ----- timeline: changes by date
+
+const specSummary = (c) => c.specs.map((x) => `${esc(x.name)}${specCounts(x) ? ` (${esc(specCounts(x))})` : ""}`).join(", ");
+
+function viewTimeline() {
+  const all = [...idx.changes.values()].map((c) => ({ c, start: c.created || archivedOn(c), end: archivedOn(c) })).filter((x) => x.start);
+  if (!all.length) return setView(`<h1>Timeline</h1><p class="hint">No change has a date. Dates come from <code>created:</code> in .openspec.yaml and from the date at the start of an archived folder's name.</p>`);
+  const today = L.localDay();
+  const open = all.filter((x) => !x.end);
+  const lo = Math.min(...all.map((x) => dayNum(x.start)));
+  const hi = Math.max(...all.map((x) => dayNum(x.end || x.start)), open.length ? dayNum(today) : 0);
+  const span = hi - lo + 1, pct = (n) => (n / span * 100).toFixed(2) + "%";
+  const step = span <= 14 ? 1 : Math.ceil(span / 10);
+  const ticks = []; for (let d = lo; d <= hi; d += step) ticks.push(d);
+
+  const rows = [...all].sort((p, q) => dayNum(p.start) - dayNum(q.start) || p.c.name.localeCompare(q.c.name)).map(({ c, start, end }) => {
+    const s = dayNum(start), e = Math.max(s, dayNum(end || today)), days = e - s + 1;
+    const state = end ? "archived" : "open";
+    return `<div class="trow" data-go="/c/${enc(c.name)}"><span class="gname" title="${esc(c.name)}">${esc(shortName(c))}</span>
+      <span class="gtrack"><span class="gbar ${state}" tabindex="0" style="left:${pct(s - lo)};width:${pct(days)}" data-tv="${days} day${days === 1 ? "" : "s"}" data-tl="${esc(shortName(c))} · ${esc(start)} → ${esc(end || "today")}${end ? "" : " (in progress)"}"></span></span>
+      <span class="gstate ${state}">${end ? "✓ Archived" : "◐ In progress"}</span></div>`;
+  }).join("");
+
+  // the same facts as a dated list, newest first
+  const ev = [];
+  for (const { c, start, end } of all) { ev.push({ d: start, k: "started", c }); if (end) ev.push({ d: end, k: "archived", c }); }
+  ev.sort((p, q) => (q.d.localeCompare(p.d)) || (p.k === "archived" ? -1 : 1));
+  const days = [...new Set(ev.map((x) => x.d))];
+  const list = days.map((d) => `<section class="day"><h3>${esc(d)}</h3><ul>${ev.filter((x) => x.d === d).map(({ k, c }) =>
+    `<li class="ev ${k}" data-go="/c/${enc(c.name)}"><span class="evk">${k === "archived" ? "✓ Archived" : "○ Started"}</span><a>${esc(shortName(c))}</a>
+      <span class="evs">${c.tasks.total ? `${c.tasks.done}/${c.tasks.total} tasks` : "no tasks"}${c.specs.length ? " · " + specSummary(c) : ""}</span></li>`).join("")}</ul></section>`).join("");
+
+  setView(`<h1>Timeline</h1>
+    <p class="meta">Dates come from <code>created:</code> in each change's .openspec.yaml and from the date in the name of an archived folder. A change still in progress runs to today.</p>
+    <div class="gantt" style="--n:${span / step}" role="img" aria-label="Changes by date, one bar per change">
+      <div class="gaxis"><span class="gname"></span><span class="gtrack">${ticks.map((d) => `<span class="gtick" style="left:${pct(d - lo)};width:${pct(step)}">${dayStr(d).slice(5)}</span>`).join("")}</span><span class="gstate"></span></div>
+      ${rows}</div>
+    <h2>By date</h2>${list}`);
+}
+
+// ----- compare: two changes side by side
+
+function viewCompare(params) {
+  const all = [...idx.changes.values()].sort((p, q) => ((p.created || archivedOn(p)).localeCompare(q.created || archivedOn(q))) || p.name.localeCompare(q.name));
+  if (all.length < 2) return setView(`<h1>Compare</h1><p class="hint">Needs at least two changes in the folder.</p>`);
+  const pick = (n) => (n && idx.changes.get(n)) || null;
+  let A = pick(params.get("a")), B = pick(params.get("b"));
+  if (!A && !B) { A = all[all.length - 2]; B = all[all.length - 1]; }
+  else if (!B) B = [...all].reverse().find((c) => c !== A);
+  else if (!A) A = [...all].reverse().find((c) => c !== B);
+  const opt = (c, sel) => `<option value="${esc(c.name)}" ${c === sel ? "selected" : ""}>${esc(shortName(c))}${c.archived ? " (archived)" : ""}</option>`;
+  const picker = `<div class="cmppick"><label>Change A <select id="cmpa">${all.map((c) => opt(c, A)).join("")}</select></label>
+    <button id="cmpswap" title="Swap A and B">⇄</button>
+    <label>Change B <select id="cmpb">${all.map((c) => opt(c, B)).join("")}</select></label></div>`;
+  const nav = () => go(`/compare?a=${enc($("cmpa").value)}&b=${enc($("cmpb").value)}`);
+  if (A === B) {
+    setView(`<h1>Compare</h1>${picker}<p class="hint">Pick two different changes.</p>`);
+    $("cmpa").onchange = nav; $("cmpb").onchange = nav;   // the pickers must stay live, or the page gets stuck here
+    $("cmpswap").onclick = nav;
+    return;
+  }
+
+  const rq = (c) => idx.reqs.filter((r) => r.change === c.name);
+  const RA = rq(A), RB = rq(B);
+  const n = (rs, k) => rs.filter((r) => r.kind === k).length;
+  const dur = (c) => { const s = c.created || archivedOn(c), e = archivedOn(c) || L.localDay(); return s ? `${dayNum(e) - dayNum(s) + 1} day(s)` : "–"; };
+  const facts = [
+    ["Stage", (c) => STAGES.find((x) => x.id === stageOf(c)).label],
+    ["Created", (c) => c.created || "–"],
+    ["Archived", (c) => archivedOn(c) || "–"],
+    ["Open for", dur],
+    ["Tasks done", (c) => `${c.tasks.done} / ${c.tasks.total}`],
+    ["Specs named", (c) => String(c.specs.length)],
+    ["Requirements added", (c) => String(n(rq(c), "ADDED"))],
+    ["Requirements modified", (c) => String(n(rq(c), "MODIFIED"))],
+    ["Requirements removed", (c) => String(n(rq(c), "REMOVED"))],
+    ["Scenarios", (c) => String(rq(c).reduce((t, r) => t + r.scenarioCount, 0))],
+    ["Still to write", (c) => String(c.later.length)],
+  ];
+  const table = `<table class="cmptab"><thead><tr><th></th><th>${esc(shortName(A))}</th><th>${esc(shortName(B))}</th><th></th></tr></thead><tbody>${facts.map(([l, f]) => {
+    const x = f(A), y = f(B); return `<tr class="${x === y ? "" : "diff"}"><th>${l}</th><td>${esc(x)}</td><td>${esc(y)}</td><td class="dm">${x === y ? "same" : "differs"}</td></tr>`; }).join("")}</tbody></table>`;
+
+  // specs: only A, both, only B
+  const sa = new Map(A.specs.map((s) => [s.name, s])), sb = new Map(B.specs.map((s) => [s.name, s]));
+  const caps = [...new Set([...sa.keys(), ...sb.keys()])].sort();
+  const cell = (s, c) => s ? `<span class="sstate ${specKey(c, s)}"><span class="ic">${SPEC_STATE[specKey(c, s)].icon}</span>${SPEC_STATE[specKey(c, s)].label}</span> ${esc(specCounts(s))}` : `<span class="none">not touched</span>`;
+  const specTable = `<table class="cmptab"><thead><tr><th>Spec</th><th>${esc(shortName(A))}</th><th>${esc(shortName(B))}</th><th></th></tr></thead><tbody>${caps.map((k) => {
+    const x = sa.get(k), y = sb.get(k);
+    return `<tr class="${x && y ? "diff" : ""}"><th class="mono">${esc(k)}</th><td>${cell(x, A)}</td><td>${cell(y, B)}</td><td class="dm">${x && y ? "both touch it" : ""}</td></tr>`; }).join("")}</tbody></table>`;
+
+  // requirements: same capability and title in both
+  const key = (r) => r.cap + "|" + r.title;
+  const mb = new Map(RB.map((r) => [key(r), r]));
+  const both = RA.filter((r) => mb.has(key(r))).map((r) => [r, mb.get(key(r))]);
+  const ka = new Set(RA.map(key)), kb = new Set(RB.map(key));
+  const onlyA = RA.filter((r) => !kb.has(key(r))), onlyB = RB.filter((r) => !ka.has(key(r)));
+  const li = (r) => `<li data-go="${esc(fileUrl(r.path, r.index))}">${kindChip(r.kind)} <span class="mono">${esc(r.cap)}</span> ${r.ids.map((i) => `<span class="id">${esc(i)}</span>`).join("")} ${esc(r.name)}</li>`;
+  const pair = ([x, y]) => `<div class="pairc"><h4><span class="mono">${esc(x.cap)}</span> ${x.ids.map((i) => `<span class="id">${esc(i)}</span>`).join("")} ${esc(x.name)}
+    <span class="dm">${SB.reqSig(x) === SB.reqSig(y) ? "identical in both" : "differs"}</span></h4>
+    <div class="cmp2"><div><b>${esc(shortName(A))}</b> ${kindChip(x.kind)} <small>${x.scenarioCount} scen.</small>${mdHtml(x.body)}</div>
+    <div><b>${esc(shortName(B))}</b> ${kindChip(y.kind)} <small>${y.scenarioCount} scen.</small>${mdHtml(y.body)}</div></div></div>`;
+  const group = (t, rs) => `<div><h3>${t} <small>${rs.length}</small></h3>${rs.length ? `<ul class="plain clk">${rs.map(li).join("")}</ul>` : `<p class="none">None.</p>`}</div>`;
+
+  setView(`<h1>Compare changes</h1>${picker}
+    <p class="meta"><a data-go="/c/${enc(A.name)}">Open ${esc(shortName(A))}</a> · <a data-go="/c/${enc(B.name)}">Open ${esc(shortName(B))}</a></p>
+    <h2>At a glance</h2>${table}
+    <h2>Specs</h2>${specTable}
+    <h2>Requirements</h2>
+    <div class="cmp2">${group(`Only in ${esc(shortName(A))}`, onlyA)}${group(`Only in ${esc(shortName(B))}`, onlyB)}</div>
+    <h3>Touched by both <small>${both.length}</small></h3>
+    ${both.length ? both.map(pair).join("") : `<p class="none">No requirement (same spec and title) appears in both changes.</p>`}`);
+  $("cmpa").onchange = nav; $("cmpb").onchange = nav;
+  $("cmpswap").onclick = () => go(`/compare?a=${enc(B.name)}&b=${enc(A.name)}`);
+}
+
+// ----- branches: how the sources differ, and where two of them collide
+
+function viewBranches(params) {
+  const shown = shownSources(), base = baseKey();
+  const list = shown.map((x) => ({ key: x.key, label: x.label, idx: x === activeSrc() ? idx : P.buildIndex(x.files) }));
+  const get = (k) => list.find((x) => x.key === k);
+  const others = list.filter((x) => x.key !== base);
+  let A = get(params.get("a")) || get(base), B = get(params.get("b"));
+  if (!B) B = list.find((x) => x !== A);   // an explicit B equal to A is kept, so the page can ask for two different sources
+  const lab = (x) => x.label + (x.key === base ? " (base)" : "");
+  const open = (x, url, text) => `<a data-src="${esc(x.key)}" data-go="${esc(url)}">${esc(text)}</a>`;
+  const pill = (x, url, text) => `<span class="srcpill"><span class="srctag">${esc(x.label)}</span> ${open(x, url, text)}</span>`;
+  const chip = (cls, t) => `<span class="kind ${cls}">${esc(t)}</span>`;
+
+  // 1. overlap
+  const found = SB.radar(list, base);
+  const specUrl = (cap) => fileUrl("specs/" + cap + "/spec.md");
+  const card = (f) => {
+    const w = f.where.map((y) => get(y.key));
+    const sources = w.map((y) => pill(y, f.type === "change" ? "/c/" + enc(f.name) : specUrl(f.cap), f.type === "change" ? "open" : "open spec")).join("");
+    const [kind, head, why] = f.type === "change"
+      ? ["Change", f.name, "Each source holds a different version of this change."]
+      : f.type === "requirement"
+        ? ["Requirement", `${f.cap}: ${f.title}`, "Each source rewrote this requirement differently."]
+        : ["Requirement", `${f.cap}: ${f.title}`, `Different changes touch it: ${f.changes.join(", ")}.`];
+    return `<div class="radarcard"><div class="rchead">${chip("modified", kind)}<b>${esc(head)}</b></div><p class="rcwhy">${esc(why)}</p><div class="rcsrc">${sources}</div></div>`;
+  };
+  const radar = others.length < 2
+    ? `<p class="none">The overlap check needs the base and at least two other sources.</p>`
+    : found.length ? `<p class="meta">${found.length} overlap${found.length === 1 ? "" : "s"}: two sources changed the same thing, so merging them will need a decision.</p>${found.map(card).join("")}`
+    : `<p class="allgood">✓ No overlap found. No change or requirement was changed differently in two sources.</p>`;
+
+  // 2. each source against the base
+  const num = (v, cls) => (v ? `<span class="cnt ${cls}">${v}</span>` : `<span class="cnt zero">–</span>`);
+  const rows = others.map((x) => {
+    const d = SB.diffSources(get(base).idx, x.idx), c = d.changes;
+    const specs = d.specs.onlyHere.length + d.specs.onlyBase.length + d.specs.changed.length;
+    return `<tr><th>${esc(x.label)}</th><td>${num(c.onlyHere.length, "new")}</td><td>${num(c.differs.length, "diff")}</td><td>${num(c.onlyBase.length + c.archivedOnBase.length, "behind")}</td><td>${num(specs, "diff")}</td>
+      <td><a href="#/branches?a=${enc(base)}&b=${enc(x.key)}">Compare with ${esc(get(base).label)}</a></td></tr>`;
+  }).join("");
+  const summary = others.length ? `<table class="cmptab brsum"><thead><tr><th>Source</th><th title="Changes this source has and the base does not">New changes</th><th title="Changes both have, with different content">Changed in both</th><th title="Changes the base has open that this source lacks, or that the base already archived">Behind the base</th><th title="Specs already merged into the main spec folder that differ from the base. Specs still being drafted inside a change are counted under the change.">Main specs differ</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : "";
+
+  // 3. two sources side by side
+  const opt = (x, sel) => `<option value="${esc(x.key)}" ${x === sel ? "selected" : ""}>${esc(lab(x))}</option>`;
+  const picker = `<div class="cmppick"><label>Source A <select id="bra">${list.map((x) => opt(x, A)).join("")}</select></label>
+    <button id="brswap" title="Swap A and B">⇄</button><label>Source B <select id="brb">${list.map((x) => opt(x, B)).join("")}</select></label></div>`;
+  let detail = "";
+  if (A === B) detail = `<p class="hint">Pick two different sources.</p>`;
+  else {
+    const d = SB.diffSources(A.idx, B.idx), c = d.changes;
+    const drafts = (n) => {   // the specs a change drafts: that is spec work even though no main spec differs yet
+      const side = [B, A].find((x) => x.idx.changes.has(n) && x.idx.changes.get(n).specs.length);
+      if (!side) return `<span class="none">–</span>`;
+      return side.idx.changes.get(n).specs.map((x) => `<div class="brreq"><span class="mono">${esc(x.name)}</span> <small>${esc(specCounts(x) || x.state)}</small></div>`).join("");
+    };
+    const row = (name, status, links) => `<tr><td class="brname">${esc(name)}</td><td>${status}</td><td>${drafts(name)}</td><td class="brlinks">${links}</td></tr>`;
+    const cr = [
+      ...c.onlyHere.map((n) => row(n, chip("added", `Only in ${B.label}`), open(B, "/c/" + enc(n), "open"))),
+      ...c.onlyBase.map((n) => row(n, chip("removed", `Only in ${A.label}`), open(A, "/c/" + enc(n), "open"))),
+      ...c.differs.map((n) => row(n, chip("modified", "Differs"), `${open(A, "/c/" + enc(n), "in " + A.label)} · ${open(B, "/c/" + enc(n), "in " + B.label)}`)),
+      ...c.archivedOnBase.map((n) => row(n, chip("renamed", `Archived in ${A.label}, open in ${B.label}`), open(B, "/c/" + enc(n), "open"))),
+      ...c.archivedHere.map((n) => row(n, chip("renamed", `Archived only in ${B.label}`), open(B, "/c/" + enc(n), "open"))),
+    ];
+    const changes = cr.length ? `<table class="cmptab brtab"><thead><tr><th>Change</th><th>Difference</th><th title="Specs this change drafts or edits. They are not merged into the main specs yet.">Specs it drafts</th><th></th></tr></thead><tbody>${cr.join("")}</tbody></table>` : `<p class="allgood">✓ The same changes in both.</p>`;
+    const reqLine = (k, t) => `<div class="brreq">${kindChip(k)} ${esc(t)}</div>`;
+    const sr = [
+      ...d.specs.onlyHere.map((n) => `<tr><th class="mono">${esc(n)}</th><td>${chip("added", `Only in ${B.label}`)}</td></tr>`),
+      ...d.specs.onlyBase.map((n) => `<tr><th class="mono">${esc(n)}</th><td>${chip("removed", `Only in ${A.label}`)}</td></tr>`),
+      ...d.specs.changed.map((x) => `<tr><th class="mono">${esc(x.cap)}</th><td>${[...x.added.map((t) => reqLine("ADDED", t)), ...x.modified.map((t) => reqLine("MODIFIED", t)), ...x.removed.map((t) => reqLine("REMOVED", t))].join("")}</td></tr>`),
+    ];
+    const draftsNote = cr.length ? " Specs still being drafted inside a change are listed with the change above." : "";
+    const specs = sr.length ? `<p class="meta">Requirements are shown as they are in ${esc(B.label)} compared with ${esc(A.label)}.${draftsNote}</p><table class="cmptab brtab"><thead><tr><th>Spec</th><th>Difference</th></tr></thead><tbody>${sr.join("")}</tbody></table>` : `<p class="allgood">✓ The merged specs are the same in both.${draftsNote}</p>`;
+    detail = `<h3>Changes</h3>${changes}<h3>Main specs <small>already merged</small></h3>${specs}`;
+  }
+
+  const un = S.unseenBranches({ ...gitRefs, held: sources.map((x) => x.branch).filter(Boolean) });
+  const bl = (l) => l.map((b) => `<code>${esc(b)}</code>`).join(" ");
+  const unseen = un.checkedOut.length + un.localOnly.length + un.remoteOnly.length === 0 ? "" : `<h2>Branches git knows that are not shown</h2>
+    <p class="meta">The viewer reads folders, not git history, so a branch appears here only when a folder of it holds an <code>openspec</code> folder. To see one, check it out into its own folder (<code>git worktree add ../name branch</code>), then pick the parent folder again.</p>
+    <table class="cmptab brtab"><tbody>
+    ${un.checkedOut.length ? `<tr><th>Checked out, no openspec folder</th><td>${bl(un.checkedOut)}</td></tr>` : ""}
+    ${un.localOnly.length ? `<tr><th>Local, not checked out</th><td>${bl(un.localOnly)}</td></tr>` : ""}
+    ${un.remoteOnly.length ? `<tr><th>Remote only</th><td>${bl(un.remoteOnly)}</td></tr>` : ""}</tbody></table>`;
+
+  setView(`<h1>Branches</h1>
+    <p class="meta">Each source is one openspec folder, for example one branch. The base is <b>${esc(get(base).label)}</b>. Nothing here changes any file.</p>
+    <h2>Possible overlap</h2>${radar}
+    <h2>Each source against the base</h2>${summary}
+    <h2>Compare two sources</h2>${picker}${detail}${unseen}`);
+  const nav = () => go(`/branches?a=${enc($("bra").value)}&b=${enc($("brb").value)}`);
+  $("bra").onchange = nav; $("brb").onchange = nav;
+  $("brswap").onclick = () => go(`/branches?a=${enc(B.key)}&b=${enc(A.key)}`);
+}
+
+// ----- matrix: which change touched what
+
+const KIND_GLYPH = { ADDED: "+ Added", MODIFIED: "~ Modified", REMOVED: "− Removed", RENAMED: "→ Renamed" };
+
+function viewMatrix(params) {
+  const mode = params.get("v") === "spec" ? "spec" : "req";
+  const cap = params.get("cap") || "", flt = params.get("f") || "";
+  const sc = focusScope();
+  let changes = [...idx.changes.values()].sort((p, q) => ((p.created || archivedOn(p)).localeCompare(q.created || archivedOn(q))) || p.name.localeCompare(q.name));
+  if (sc) changes = changes.filter((c) => c.specs.some((s) => sc.has(s.name)));
+  if (!changes.length) return setView(`<h1>Matrix</h1><p class="hint">There are no changes in this folder, so there is nothing to cross with the specs.</p>`);
+  const url = (o) => { const p = { v: mode, cap, f: flt, ...o }; return `/matrix?v=${p.v}${p.cap ? "&cap=" + enc(p.cap) : ""}${p.f ? "&f=" + p.f : ""}`; };
+  const stageLabel = (c) => { const s = STAGES.find((x) => x.id === stageOf(c)); return `${s.icon} ${s.label}`; };
+  const head = `<thead><tr><th class="mr corner"></th>${changes.map((c) => `<th class="mc" title="${esc(c.name)}"><a data-go="/c/${enc(c.name)}">${esc(shortName(c))}</a><span class="ms">${stageLabel(c)}</span></th>`).join("")}<th class="mt">Changes</th></tr></thead>`;
+  const total = (n) => `<td class="mt">${n ? (n > 1 ? `<b>${n}×</b>` : "1×") : "–"}</td>`;
+  const tabs = `<div class="mtabs" role="tablist">
+    <a role="tab" data-go="${esc(url({ v: "req" }))}" class="${mode === "req" ? "on" : ""}">Requirements × changes</a>
+    <a role="tab" data-go="${esc(url({ v: "spec" }))}" class="${mode === "spec" ? "on" : ""}">Specs × changes</a></div>`;
+
+  let body = "", summary = "", legend = "", filters = "";
+  if (mode === "req") {
+    const key = (r) => r.cap + "|" + r.title;
+    const rows = new Map();
+    for (const r of idx.reqs) if (r.scope === "current") rows.set(key(r), { r, current: true, cells: new Map() });
+    for (const r of idx.reqs) if (r.scope !== "current") {
+      if (!rows.has(key(r))) rows.set(key(r), { r, current: false, cells: new Map() });
+      rows.get(key(r)).cells.set(r.change, { kind: r.kind || "ADDED", url: fileUrl(r.path, r.index) });
+    }
+    const all = [...rows.values()].filter((x) => !sc || sc.has(x.r.cap));
+    const multi = all.filter((x) => x.cells.size >= 2).length, none = all.filter((x) => x.current && !x.cells.size).length;
+    const caps = [...new Set(all.map((x) => x.r.cap))].sort();
+    let shown = all.filter((x) => (!cap || x.r.cap === cap) && (flt === "multi" ? x.cells.size >= 2 : flt === "none" ? x.current && !x.cells.size : true));
+    shown = shown.sort((p, q) => p.r.cap.localeCompare(q.r.cap));
+    let last = "";
+    body = shown.map((x) => {
+      const r = x.r;
+      const sep = r.cap !== last ? `<tr class="mcap"><th colspan="${changes.length + 2}">${esc(r.cap)}</th></tr>` : "";
+      last = r.cap;
+      return sep + `<tr><th class="mr" data-go="${esc(fileUrl(r.path, r.index))}">${idTags(r.ids)} ${esc(trunc(r.name, 70))}${x.current ? "" : ` <span class="mnew" title="Not in the main specs yet">not merged</span>`}</th>
+        ${changes.map((c) => { const m = x.cells.get(c.name); return m ? `<td class="mx" data-go="${esc(m.url)}"><span class="kind ${m.kind.toLowerCase()}">${KIND_GLYPH[m.kind] || esc(m.kind)}</span></td>` : `<td class="mx none">·</td>`; }).join("")}${total(x.cells.size)}</tr>`;
+    }).join("") || `<tr><td colspan="${changes.length + 2}" class="none">Nothing matches.</td></tr>`;
+    summary = `${all.length} requirements · ${multi} touched by 2 or more changes · ${none} not explained by any change`;
+    filters = `<div class="filters"><label>Spec <select id="mcap"><option value="">All</option>${caps.map((c) => `<option ${c === cap ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+      <label>Show <select id="mflt">${[["", "All requirements"], ["multi", "Touched by 2 or more changes"], ["none", "Not explained by any change"]].map(([v, l]) => `<option value="${v}" ${v === flt ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>`;
+    legend = `<span class="kind added">+ Added</span> <span class="kind modified">~ Modified</span> <span class="kind removed">− Removed</span> <span class="lg">· not touched</span>`;
+  } else {
+    const names = [...new Set([...idx.caps.keys(), ...changes.flatMap((c) => c.specs.map((s) => s.name))])].filter((n) => !sc || sc.has(n)).sort();
+    const touch = (name) => changes.filter((c) => c.specs.some((s) => s.name === name)).length;
+    body = names.map((name) => `<tr><th class="mr mono" ${idx.caps.has(name) ? `data-go="${esc(fileUrl(idx.caps.get(name).path))}"` : ""}>${esc(name)}${idx.caps.has(name) ? "" : ` <span class="mnew" title="Not in the main specs yet">not merged</span>`}</th>
+      ${changes.map((c) => { const s = c.specs.find((x) => x.name === name); if (!s) return `<td class="mx none">·</td>`; const key = specKey(c, s), st = SPEC_STATE[key];
+        return `<td class="mx" data-go="/c/${enc(c.name)}" title="${esc(st.help)}"><span class="sstate ${key}"><span class="ic">${st.icon}</span>${st.label}</span><span class="mcount">${esc(specCounts(s))}</span></td>`; }).join("")}${total(touch(name))}</tr>`).join("");
+    const busy = names.filter((n) => changes.filter((c) => !c.archived && c.specs.some((s) => s.name === n)).length >= 2);
+    summary = `${names.length} specs · ${busy.length ? `${busy.length} touched by 2 or more changes in progress: ${busy.map(esc).join(", ")}` : "none touched by 2 or more changes in progress"}`;
+    legend = Object.values(SPEC_STATE).map((s) => `<span class="lg"><span class="ic">${s.icon}</span> ${s.label}</span>`).join(" ") + ` <span class="lg">· not touched</span>`;
+  }
+  setView(`<h1>Matrix</h1>${scopeBar()}${tabs}<p class="meta">${summary}</p>${filters}<p class="mlegend">${legend}</p>
+    <div class="mwrap"><table class="mxt">${head}<tbody>${body}</tbody></table></div>
+    <p class="hint">Changes run oldest to newest. Click a row to open it, a cell to open what that change did.</p>`);
+  const nav = () => go(url({ cap: $("mcap").value, f: $("mflt").value }));
+  if ($("mcap")) { $("mcap").onchange = nav; $("mflt").onchange = nav; }
+}
+
+function viewPipeline() {
+  const all = [...idx.changes.values()];
+  const byStage = (id) => all.filter((c) => stageOf(c) === id);
+  const card = (c) => `<a class="card pc" data-go="/c/${enc(c.name)}"><h3>${esc(c.name)}</h3>
+    ${c.why ? `<p>${inline(trunc(c.why, 120), false)}</p>` : ""}
+    ${c.tasks.total ? `<div class="meta">${bar(c.tasks.done, c.tasks.total)} ${c.tasks.done}/${c.tasks.total} tasks</div>` : `<div class="meta">no tasks</div>`}
+    ${specRows(c, false)}
+    ${artifactStrip(c)}</a>`;
+  const LIMIT = 8;
+  setView(`<h1>Pipeline</h1>
+    <p class="meta">Each OpenSpec change moves from proposal to archive. Stage is worked out from the tasks: nothing ticked is Proposed, some is Implementing, all is Ready to archive.</p>
+    <div class="pipe">${STAGES.map((st) => {
+      const cs = byStage(st.id).reverse();
+      const shown = st.id === "archived" ? cs.slice(0, LIMIT) : cs;
+      return `<section class="lane ${st.id}"><h2><span class="ic">${st.icon}</span>${st.label} <span class="n">${cs.length}</span></h2><p class="hint">${st.help}</p>
+        ${shown.map(card).join("") || `<p class="none">Nothing here.</p>`}
+        ${cs.length > shown.length ? `<p class="hint">and ${cs.length - shown.length} older (see Archive in the sidebar)</p>` : ""}</section>`;
+    }).join("")}</div>`);
+}
+
+
+function setView(html, toolbarPath) {
+  $("toolbar").hidden = !toolbarPath;
+  $("path").textContent = toolbarPath || "";
+  $("raw").hidden = !toolbarPath;
+  $("fold").hidden = true;
+  $("print").hidden = true;
+  $("cols").hidden = true;
+  $("content").classList.remove("showcols");
+  $("main").onscroll = null;
+  setRaw(false);
+  $("content").innerHTML = html;
+  $("main").scrollTop = 0;
+}
+
+// text typed into an edit form or the raw editor that has not been saved
+let dirty = false;
+document.addEventListener("input", (e) => { if (e.target.closest && e.target.closest(".editform, #editor")) dirty = true; });
+const discardOk = () => !dirty || (!!$("editor").hidden && !document.querySelector(".editform")) || confirm("You have unsaved text in an edit form. Discard it?");
+window.addEventListener("beforeunload", (e) => { if (dirty && (!$("editor").hidden || document.querySelector(".editform"))) { e.preventDefault(); e.returnValue = ""; } });
+
+function render() {
+  if (!idx) return;
+  snapshot();
+  dirty = false;
+  navToggle(false);
+  const { parts, params } = parseHash();
+  renderTree();
+  if (parts[0] === "reqs") viewReqs();
+  else if (parts[0] === "pipeline") viewPipeline();
+  else if (parts[0] === "timeline") viewTimeline();
+  else if (parts[0] === "compare") viewCompare(params);
+  else if (parts[0] === "matrix") viewMatrix(params);
+  else if (parts[0] === "branches" && shownSources().length > 1) viewBranches(params);
+  else if (parts[0] === "focus") viewFocus(params);
+  else if (parts[0] === "dashboard") setView(window.Dashboard.build(idx, { esc, enc, top: scanBar(), cfg: { ...settings, scan: activeScan() } }));
+  else if (parts[0] === "c" && idx.changes.has(parts[1])) viewChange(idx.changes.get(parts[1]), params);
+  else if (parts[0] === "f" && files.has(parts[1])) viewFile(parts[1], params.get("r"));
+  else viewOverview();
+}
+
+// a short label for a file path in the "recently edited" strip
+function fileLabel(p) {
+  let m;
+  if ((m = p.match(/^specs\/([^/]+)\/spec\.md$/))) return { name: m[1], kind: "spec" };
+  if ((m = p.match(/^changes\/(?:archive\/)?([^/]+)\/specs\/([^/]+)\/spec\.md$/))) return { name: m[2], kind: "delta of " + shortNameOf(m[1]) };
+  if ((m = p.match(/^changes\/(?:archive\/)?([^/]+)\/(.+)$/))) return { name: shortNameOf(m[1]), kind: m[2] };
+  return { name: p, kind: "" };
+}
+// in-progress changes none of whose files was edited for a while (the file dates are the only evidence)
+const datesInfo = () => L.datesReliable(idx, files);
+const datesNote = () => { const d = datesInfo(); const h = d.spreadHours < 1 ? "an hour" : Math.round(d.spreadHours) + " hours";
+  return `<p class="datenote" role="note">▲ File dates are not shown: most files were written within ${h} of each other, which looks like a checkout, clone or copy, so the dates say nothing about when a file was last edited. Change dates still come from <code>created:</code> and the archive folder names.</p>`; };
+const quietChanges = () => (datesInfo().ok ? L.quietChanges(idx, files, settings.staleDays, Date.now()) : []);
+const daysSince = (ms) => L.daysSince(ms, Date.now());
+
+function recentStrip(limit = 6) {
+  if (!datesInfo().ok) {   // file dates are not real edit times: show what is true instead (created: date and task progress)
+    const act = [...idx.changes.values()].filter((c) => !c.archived).sort((a, b) => (b.created || "").localeCompare(a.created || "") || a.name.localeCompare(b.name));
+    return (act.length ? `<div class="recent"><span class="rtitle">In progress</span>${act.map((c) =>
+      `<a class="rchip" data-go="/c/${enc(c.name)}" title="${esc(c.name)}"><span class="rn">${esc(c.name)}</span><span class="rk">${c.created ? "created " + esc(c.created) : "no created date"}</span><span class="rw">${c.tasks.done}/${c.tasks.total} tasks</span></a>`).join("")}</div>` : "") + datesNote();
+  }
+  const rs = [...files].filter(([p, f]) => f.mtime && !/(^|\/)\.openspec\.yaml$/.test(p)).sort((x, y) => y[1].mtime - x[1].mtime).slice(0, limit);
+  if (!rs.length) return "";
+  const quiet = quietChanges();
+  return `<div class="recent"><span class="rtitle">Recently edited</span>${rs.map(([p, f]) => { const l = fileLabel(p);
+    return `<a class="rchip" data-go="${esc(fileUrl(p))}" title="${esc(p)}"><span class="rn">${esc(l.name)}</span><span class="rk">${esc(l.kind)}</span><span class="rw">${ago(f.mtime)}</span></a>`; }).join("")}</div>${quiet.length ? `<div class="quietbar" role="status"><span class="rtitle rquiet" title="In-progress changes with no edit for ${settings.staleDays} days or more">▲ Gone quiet</span>${quiet.map(({ c, last }) =>
+    `<a class="rchip stale" data-go="/c/${enc(c.name)}" title="${esc(c.name)}: last edit ${L.localDay(new Date(last))}"><span class="rn">${esc(shortName(c))}</span><span class="rk">no edit for ${daysSince(last)} days</span><span class="rw">${c.tasks.done}/${c.tasks.total} tasks done</span></a>`).join("")}</div>` : ""}`;
+}
+
+function viewOverview() {
+  const changes = [...idx.changes.values()];
+  const active = changes.filter((c) => !c.archived), archived = changes.filter((c) => c.archived).reverse();
+  const cur = idx.reqs.filter((r) => r.scope === "current");
+  const sc = cur.reduce((n, r) => n + r.scenarioCount, 0);
+  const tasks = active.reduce((n, c) => [n[0] + c.tasks.done, n[1] + c.tasks.total], [0, 0]);
+  const capCard = (c) => {
+    const rs = cur.filter((r) => r.cap === c.name);
+    return `<a class="card" data-go="${esc(fileUrl(c.path))}"><h3>${esc(c.name)}</h3><p>${inline(trunc(c.purpose.replace(/\n/g, " "), 230), false)}</p>
+      <div class="meta">${rs.length} requirements · ${rs.reduce((n, r) => n + r.scenarioCount, 0)} scenarios</div></a>`;
+  };
+  const changeCard = (c) => `<a class="card" data-go="/c/${enc(c.name)}"><h3>${esc(c.name)}</h3>
+    <p>${inline(trunc(c.why || "", 260), false)}</p>
+    <div class="meta">${bar(c.tasks.done, c.tasks.total)} ${c.tasks.done}/${c.tasks.total} tasks · touches ${c.deltas.map((d) => esc(d.cap)).join(", ") || "no specs"}</div></a>`;
+  setView(`
+    <h1>${esc(rootDir.name)}</h1>
+    <div class="stats">
+      <span class="chip">${idx.caps.size} capabilities</span><span class="chip">${cur.length} requirements</span>
+      <span class="chip">${sc} scenarios</span><span class="chip">${active.length} active changes</span>
+      <span class="chip">${archived.length} archived</span>
+    </div>
+    ${recentStrip()}
+    <p class="lead">What the system is specified to do, grouped by capability. Click a capability to read it, or open
+    <a data-go="/reqs">all requirements</a> to search across them, or the <a data-go="/dashboard">dashboard</a> for numbers and spec health. Requirement IDs and other references are links (see Settings).</p>
+    <h2>Capabilities</h2><div class="cards">${[...idx.caps.values()].map(capCard).join("")}</div>
+    <h2>Active changes ${active.length ? `<small>${tasks[0]}/${tasks[1]} tasks done</small>` : ""}</h2>
+    <div class="cards">${active.map(changeCard).join("") || `<p class="hint">No change is in progress.</p>`}</div>
+    <h2>Archived changes</h2>
+    <ul class="plain">${archived.map((c) => `<li><a data-go="/c/${enc(c.name)}">${esc(c.name)}</a> <span class="meta">${c.deltas.map((d) => esc(d.cap)).join(", ")}</span></li>`).join("")}</ul>`);
+}
+
+// ----- requirements browser
+
+function scopeLabel(r) {
+  if (r.scope === "current") return `<span class="where cur">current</span>`;
+  return `<span class="where ${r.scope}">${r.scope === "flight" ? "in progress" : "archived"}: ${esc(r.change)}</span> ${kindChip(r.kind)}`;
+}
+
+function rqMatches() {
+  const sc = focusScope();
+  const q = rq.q.trim();
+  const re = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + (rq.exact ? "(?!\\d)" : ""), "i") : null;
+  const rows = idx.reqs.filter((r) =>
+    rq.scope[r.scope] && (!rq.cap || r.cap === rq.cap) && (!sc || sc.has(r.cap)) &&
+    (!re || re.test(r.title + "\n" + r.body + "\n" + r.scenarios.map((s) => s.title + " " + s.steps.join(" ")).join("\n"))));
+  const docs = !re ? [] : [...files].filter(([p, f]) => !/spec\.md$/.test(p) && re.test(f.text)).map(([p]) => p);
+  return { rows, docs };
+}
+
+function renderReqTable() {
+  kb.row = -1;
+  const { rows, docs } = rqMatches();
+  const sc = activeScan();
+  $("rqcount").textContent = `${rows.length} requirement${rows.length === 1 ? "" : "s"}`;
+  $("rqbody").innerHTML = rows.map((r) => `<tr data-go="${esc(fileUrl(r.path, r.index))}">
+    <td class="ids">${idTags(r.ids)}</td>
+    <td>${esc(r.name)}</td><td>${esc(r.cap)}</td><td class="num">${r.scenarioCount}</td><td>${scopeLabel(r)}</td>${sc ? `<td class="num tests">${r.ids.length ? SC.mentionsOf(sc.byId, r.ids).test : ""}</td>` : ""}</tr>`).join("")
+    || `<tr><td colspan="${sc ? 6 : 5}" class="hint">Nothing matches.</td></tr>`;
+  $("rqdocs").innerHTML = docs.length
+    ? `<h3>Also mentioned in</h3><ul class="plain">${docs.map((p) => `<li><a data-go="${esc(fileUrl(p))}">${esc(p)}</a></li>`).join("")}</ul>` : "";
+}
+
+function viewReqs() {
+  const caps = [...new Set(idx.reqs.map((r) => r.cap))].sort();
+  setView(`<h1>Requirements</h1>${scopeBar()}${scanBar()}
+    <div class="filters">
+      <input id="rqq" type="search" placeholder="Search titles, statements, scenarios, IDs (REQ-12, ADR 0021 ...)" value="${esc(rq.q)}">
+      <select id="rqcap"><option value="">All capabilities</option>${caps.map((c) => `<option ${c === rq.cap ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      ${[["current", "Current"], ["flight", "In progress"], ["archive", "Archived"]].map(([k, l]) =>
+        `<label><input type="checkbox" data-scope="${k}" ${rq.scope[k] ? "checked" : ""}> ${l}</label>`).join("")}
+      <span id="rqcount" class="meta"></span>
+    </div>
+    <table class="rtable reqtab"><thead><tr><th>ID</th><th>Requirement</th><th>Capability</th><th>Scen.</th><th>Where</th>${activeScan() ? `<th title="Test files that mention the ID, from the last code scan">Tests</th>` : ""}</tr></thead><tbody id="rqbody"></tbody></table>
+    <div id="rqdocs"></div>`);
+  renderReqTable();
+  $("rqq").focus();
+}
+
+// ----- spec file (requirement cards, structured editing)
+
+function viewFile(path, focus) {
+  const f = files.get(path);
+  if (!/(^|\/)spec\.md$/.test(path)) {
+    const chips = /tasks\.md$/.test(path) ? (() => { const t = P.parseTasks(f.text); return `<div class="stats"><span class="chip ${t.total && t.done === t.total ? "done" : ""}">${t.done} / ${t.total} tasks done</span></div>`; })() : "";
+    return setView(chips + (/\.md$/.test(path) ? `<article>${mdHtml(f.text)}</article>` : `<pre>${esc(f.text)}</pre>`), path);
+  }
+  const p = P.parseSpec(f.text);
+  const reqs = idx.reqs.filter((r) => r.path === path);
+  const main = path.startsWith("specs/");
+  const inChange = path.startsWith("changes/");
+  const where = inChange ? path.split("/").slice(1, path.split("/")[1] === "archive" ? 3 : 2).slice(-1)[0] : null;
+  setView(`
+    <div class="specpage">
+      <div class="specmain">
+        <h1>${esc(p.title.replace(/ Specification$/, ""))}</h1>
+        ${where ? `<p class="meta">Delta spec of change <a data-go="/c/${enc(where)}">${esc(where)}</a></p>` : ""}
+        <div class="purpose">${mdHtml(p.purpose)}</div>
+        <div id="reqlist">${reqs.map(reqCard).join("")}</div>
+        <p><button id="addreq">+ Add requirement</button></p>
+      </div>
+      <aside class="toc"><b>${reqs.length} requirements</b>
+        ${reqs.map((r) => `<a data-jump="r${r.index}">${r.ids.length ? `<span class="id">${esc(r.ids.join(" "))}</span> ` : ""}${esc(trunc(r.name, 60))}</a>`).join("")}
+      </aside>
+    </div>`, path);
+  kb.cur = focus != null ? +focus : -1;
+  $("content").dataset.path = path;
+  $("content").dataset.main = main ? "1" : "";
+  $("fold").hidden = false;
+  $("print").hidden = false;
+  $("cols").hidden = false;
+  setCols(colsOn());
+  $("fold").textContent = "Collapse scenarios";
+  spyInit();
+  if (focus != null) {
+    const el = $("r" + focus);
+    if (el) { el.scrollIntoView({ block: "start" }); el.classList.add("flash"); }
+  }
+}
+
+// scenarios as a list or as GIVEN/WHEN/THEN columns (remembered)
+function setCols(on) {
+  $("content").classList.toggle("showcols", on);
+  $("cols").textContent = on ? "Scenarios: columns" : "Scenarios: list";
+  localStorage.setItem("sv-cols", on ? "1" : "0");
+}
+const colsOn = () => localStorage.getItem("sv-cols") !== "0";
+
+// ----- print: a clean sheet built from the parsed data, shown only when printing
+
+function printSheet(path, only) {
+  const f = files.get(path), p = P.parseSpec(f.text);
+  const all = idx.reqs.filter((r) => r.path === path);
+  const list = only == null ? all : all.filter((r) => r.index === +only);
+  if (!list.length) return;
+  const title = p.title.replace(/ Specification$/, "");
+  const one = list.length === 1 && only != null;
+  const card = (r) => `<section class="preq">
+    <h3>${r.ids.map((i) => `<span class="id">${esc(i)}</span>`).join(" ")} ${inline(r.name, false)}</h3>
+    ${r.body ? `<div class="stmt">${mdHtml(r.body)}</div>` : ""}
+    ${r.scenarios.map((sc) => `<div class="psc"><b>Scenario: ${inline(sc.title, false)}</b><ul>${sc.steps.map(stepHtml).join("")}</ul></div>`).join("")}
+  </section>`;
+  $("printarea").innerHTML = `
+    <h1>${esc(title)}${one ? ` <small>· ${esc(list[0].ids.join(" ") || "requirement")}</small>` : ""}</h1>
+    ${one ? "" : `<div class="purpose">${mdHtml(p.purpose)}</div>`}
+    ${list.map(card).join("")}
+    <footer class="pfooter">${esc(path)} · ${list.length} requirement${list.length === 1 ? "" : "s"} · printed ${L.localDay()}</footer>`;
+  document.title = `${title}${one ? " - " + (list[0].ids.join(" ") || list[0].name) : ""}`;
+  window.print();
+}
+window.addEventListener("afterprint", () => { $("printarea").innerHTML = ""; document.title = "OpenSpec Explorer"; });
+
+// ----- code scan (requirement-scan)
+const SC = window.SpecScan;
+const activeScan = () => (activeSrc() ? scans.get(activeSrc().key) : null);
+// SC-12 the IDs a source holds: its main specs and its open changes (archived deltas are history)
+const scanIds = () => [...new Set(idx.reqs.filter((r) => r.scope !== "archive").flatMap((r) => r.ids))];
+async function runScan() {
+  const x = activeSrc();
+  if (!x || !x.parent) return;   // SC-13 the folder that holds this source's openspec folder; none when the openspec folder itself was picked
+  const limits = window.__scanLimits || SC.LIMITS;   // tests shrink the limits; the app always uses SC.LIMITS
+  await busy(true, "Scanning code ...");
+  try {
+    const res = await SC.scanTree(x.parent, { ids: scanIds(), limits, onProgress: (n) => busy(true, `Scanning code: ${n} files`) });
+    scans.set(x.key, { ...res, at: Date.now(), limits });
+  } catch (e) {
+    $("status").textContent = `Code scan failed: ${e.name}: ${e.message}`;
+    console.error(e);
+  } finally {
+    busy(false);
+  }
+  render();
+}
+// SC-08 SC-09 SC-13 the bar above All requirements and the Dashboard: what can be scanned, when it last ran, and any limit it hit
+function scanBar() {
+  const x = activeSrc();
+  if (!x) return "";
+  if (!x.parent) return `<p class="scanbar none">To scan the code for these IDs, pick the repository folder, or the folder above it, instead of the <code>openspec</code> folder.</p>`;
+  if (!scanIds().length) return `<p class="scanbar none">No requirement here has an ID, so there is nothing to look for in the code.</p>`;
+  const sc = scans.get(x.key);
+  const mb = (b) => Math.round(b / 1048576) + " MB";
+  const stop = sc && sc.stopped ? `<span class="scanstop" role="status">Stopped at ${sc.stopped === "files" ? sc.limits.files.toLocaleString("en") + " files" : mb(sc.limits.bytes) + " read"}: the rest of the folder was not read.</span>` : "";
+  const info = sc
+    ? `<span class="meta">Scanned ${esc(L.ago(sc.at, Date.now()))} · ${sc.files.toLocaleString("en")} files in <code>${esc(scanPath(x))}</code>${sc.skippedLarge ? ` · ${sc.skippedLarge} file${sc.skippedLarge === 1 ? "" : "s"} over 1 MB skipped` : ""}${sc.unreadable ? ` · ${sc.unreadable} file${sc.unreadable === 1 ? "" : "s"} could not be read` : ""}. A mention is not proof that a scenario is covered.</span>`
+    : `<span class="meta">Find which tests, code and docs in <code>${esc(scanPath(x))}</code> mention each requirement ID. Reads only; nothing is written or sent.</span>`;
+  return `<div class="scanbar"><button type="button" data-scan>${sc ? "Scan again" : "Scan code"}</button>${info}${stop}</div>`;
+}
+// SC-10 on a requirement card: the files that mention its IDs, after a scan
+function codeMentions(r) {
+  const sc = activeScan();
+  if (!sc || !r.ids.length) return "";
+  const m = SC.mentionsOf(sc.byId, r.ids);
+  if (!m.list.length) return `<p class="mentions none">No test, code file or doc mentions ${esc(r.ids.join(" or "))}.</p>`;
+  const order = { test: 0, code: 1, docs: 2 }, word = { test: "test", code: "code", docs: "doc" };
+  const rows = [...m.list].sort((a, b) => order[a.kind] - order[b.kind] || a.path.localeCompare(b.path) || a.line - b.line)
+    .map((x) => `<li><span class="mk ${x.kind}">${word[x.kind]}</span><code class="mp">${esc(x.path)}:${x.line}</code><span class="ml">${esc(x.text)}</span></li>`).join("");
+  return `<details class="mentions"><summary>Mentioned in ${esc(SC.mentionText(m))}</summary><ul>${rows}</ul></details>`;
+}
+
+function reqCard(r) {
+  const touched = r.touchedBy.map((t) => `<a class="badge" data-go="/c/${enc(t.change)}">${t.kind || "changed"} by ${esc(t.change)}</a>`).join("");
+  return `<section class="req" id="r${r.index}" data-i="${r.index}">
+    <header><span class="ids">${idTags(r.ids)}</span>
+      <h3>${inline(r.name)}</h3>${kindChip(r.kind)}<span class="tools"><button class="mini" data-copy="${r.index}" title="Copy a link to this requirement">Copy link</button><button class="mini" data-print="${r.index}" title="Print this requirement (p)">Print</button><button class="mini" data-edit="${r.index}">Edit</button></span></header>
+    ${r.body ? `<div class="stmt">${mdHtml(r.body)}</div>` : ""}
+    ${touched ? `<div class="touched">${touched}</div>` : ""}
+    ${mentionedIn(r)}
+    ${codeMentions(r)}
+    ${r.scenarios.map((s) => `<details class="sc" open><summary>${inline(s.title)}</summary><ul class="lst">${s.steps.map(stepHtml).join("")}</ul>${stepCols(s.steps)}</details>`).join("")}
+  </section>`;
+}
+
+function editForm(i, r) {
+  const sc = (s) => `<div class="scform"><div class="row"><input class="sct" value="${esc(s.title)}" placeholder="Scenario title"><button type="button" class="mini rm">Remove scenario</button></div>
+    <textarea class="scs" rows="4" spellcheck="false">${esc(s.steps.map(P.showStep).join("\n"))}</textarea></div>`;
+  const main = $("content").dataset.main === "1";
+  return `<div class="editform" data-i="${i}">
+    ${shownSources().length > 1 ? `<p class="warn">You are editing the working copy of <b>${esc(activeSrc().label)}</b>.</p>` : ""}
+    ${main && settings.warnMain ? `<p class="warn">You are editing a main spec. In OpenSpec, behaviour changes normally go through a change first.</p>` : ""}
+    <label>Title (an ID first, if you use them, e.g. “REQ-12 A request refuses a value”)<input class="rt" value="${esc(r.title)}"></label>
+    <label>Statement (use SHALL)<textarea class="rb" rows="4" spellcheck="false">${esc(r.body)}</textarea></label>
+    <div class="scenarios">${r.scenarios.map(sc).join("")}</div>
+    <p class="hint">One step per line, starting with GIVEN, WHEN, THEN or AND.</p>
+    <div class="row"><button type="button" class="addsc">+ Scenario</button><span class="grow"></span>
+      <button type="button" class="primary savereq">Save</button><button type="button" class="cancelreq">Cancel</button></div>
+    <p class="err"></p></div>`;
+}
+
+function readForm(form) {
+  return {
+    title: form.querySelector(".rt").value.trim(),
+    body: form.querySelector(".rb").value.trim(),
+    scenarios: [...form.querySelectorAll(".scform")].map((d) => ({
+      title: d.querySelector(".sct").value.trim(),
+      steps: d.querySelector(".scs").value.split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim()).map(P.storeStep),
+    })),
+  };
+}
+
+async function saveReq(form) {
+  const path = $("content").dataset.path, i = +form.dataset.i;
+  const req = readForm(form);
+  const err = form.querySelector(".err");
+  if (!req.title) { err.textContent = "The title is required."; return; }
+  if (req.scenarios.some((s) => !s.title)) { err.textContent = "Every scenario needs a title."; return; }
+  const before = P.parseSpec(files.get(path).text).reqs.length, landsAt = P.newReqIndex(files.get(path).text);
+  try {
+    await writeFile(path, P.spliceReq(files.get(path).text, i, req));
+  } catch (e) { err.textContent = e.message + (e.stale ? " Your text is still in this form: copy it, press Cancel, and edit again." : ""); return; }
+  $("status").textContent = "Saved " + path + srcTag();
+  // a new requirement may not land at index i (in a delta it goes under ADDED)
+  viewFile(path, i >= before ? landsAt : i);
+}
+
+// ----- change page
+
+// ----- archive readiness: what the viewer can check before the change is archived (it never archives)
+const readiness = (c) => L.readiness(idx, c);
+function readinessBox(c) {
+  if (c.archived) return "";
+  const { checks, notes, passed } = readiness(c), all = passed === checks.length;
+  return `<div class="rdy ${all ? "ok" : "open"}"><h2>Archive readiness <small>${passed} of ${checks.length} checks pass</small></h2>
+    <ul>${checks.map((k) => `<li class="${k.ok ? "ok" : "bad"}"><span class="ri">${k.ok ? "✓ Done" : "▲ Open"}</span><span><b>${esc(k.label)}</b>${k.detail ? `<br><span class="meta">${esc(k.detail)}</span>` : ""}</span></li>`).join("")}
+      ${notes.map((n) => `<li class="note"><span class="ri">◇ Note</span><span>${esc(n)}</span></li>`).join("")}</ul>
+    <p class="hint">${all ? "Nothing the viewer can check is in the way." : "This is a guide, not a rule: whether to archive is your call."} The viewer never archives; run the OpenSpec archive step yourself.</p></div>`;
+}
+
+const CTAB_KEY = "sv-changetab";
+function viewChange(c, params) {
+  const deltaReqs = idx.reqs.filter((r) => r.change === c.name);
+  const sec = (name) => P.section(c.proposal, name);
+  const pct = c.tasks.total ? c.tasks.done === c.tasks.total : false;
+  const tabs = [
+    { id: "overview", label: "Overview" },
+    { id: "tasks", label: "Tasks", n: `${c.tasks.done}/${c.tasks.total}` },
+    { id: "specs", label: "Spec changes", n: deltaReqs.length },
+    ...(c.design ? [{ id: "design", label: "Design" }] : []),
+    { id: "files", label: "Files", n: c.files.length },
+  ];
+  const asked = (params && params.get("tab")) || localStorage.getItem(CTAB_KEY) || "overview";
+  const tab = (tabs.find((t) => t.id === asked) || tabs[0]).id;
+  if (params && params.get("tab")) localStorage.setItem(CTAB_KEY, tab);
+  const body = {
+    overview: () => `${readinessBox(c)}${c.specs.length || c.later.length ? `<h2>Specs in this change</h2>${specRows(c, true)}` : ""}
+      ${sec("Why") ? `<h2>Why</h2>${mdHtml(sec("Why"))}` : ""}
+      ${sec("What Changes") ? `<h2>What changes</h2>${mdHtml(sec("What Changes"))}` : ""}
+      ${!c.specs.length && !c.later.length && !sec("Why") && !sec("What Changes") ? `<p class="hint">The proposal has no Why or What Changes section.</p>` : ""}`,
+    tasks: () => (() => { let n = 0; const tp = c.files.find((p) => /tasks\.md$/.test(p)) || "";
+      return c.tasks.groups.map((g) => { const d = g.items.filter((x) => x.done).length;
+        return `<h3>${esc(g.title)} <small>${d}/${g.items.length}</small> ${bar(d, g.items.length)}</h3><ul class="tasks" data-path="${esc(tp)}">${g.items.map((x) =>
+          `<li class="task"><label><input type="checkbox" data-task="${n++}" ${x.done ? "checked" : ""} ${c.archived ? "disabled" : ""}> ${inline(x.text)}</label></li>`).join("")}</ul>`; }).join(""); })() || `<p class="hint">No tasks.</p>`
+      + (c.tasks.total && !c.archived ? `<p class="hint">Tick a box to write it to tasks.md.</p>` : ""),
+    specs: () => c.deltas.map((d) => `<h3>${esc(d.cap)}</h3><table class="rtable"><tbody>${deltaReqs.filter((r) => r.cap === d.cap).map((r) =>
+      `<tr data-go="${esc(fileUrl(r.path, r.index))}"><td>${kindChip(r.kind)}</td><td class="ids">${r.ids.map((i) => `<span class="id">${esc(i)}</span>`).join("")}</td><td>${esc(r.name)}</td><td class="num">${r.scenarioCount} scen.</td></tr>`).join("")}</tbody></table>`).join("") || `<p class="hint">This change has no spec deltas.</p>`,
+    design: () => mdHtml(c.design),
+    files: () => `<ul class="plain">${c.files.map((p) => { const m = datesInfo().ok && files.get(p) && files.get(p).mtime; return `<li><a data-go="${esc(fileUrl(p))}">${esc(p)}</a>${m ? ` <span class="meta">${ago(m)}</span>` : ""}</li>`; }).join("")}</ul>`,
+  }[tab]();
+  setView(`
+    <h1>${esc(c.name)}</h1>
+    <div class="stats"><span class="chip">${c.archived ? "Archived" : "In progress"}</span>
+      ${c.created ? `<span class="chip">created ${esc(c.created)}</span>` : ""}
+      <a class="chip ${pct ? "done" : ""}" data-go="/c/${enc(c.name)}?tab=tasks" title="Open the tasks">${c.tasks.done} / ${c.tasks.total} tasks ${bar(c.tasks.done, c.tasks.total)}</a>${artifactStrip(c)}<a class="chip" data-go="/compare?a=${enc(c.name)}">Compare with…</a>${c.archived ? "" : `<button class="chip fpin" data-fpin="${esc(c.name)}">${focusChange() === c ? "★ Focused" : "☆ Focus on this"}</button>`}</div>
+    ${stageStrip(c)}
+    <div class="mtabs ctabs" role="tablist">${tabs.map((t) => `<a role="tab" aria-selected="${t.id === tab}" class="${t.id === tab ? "on" : ""}" data-go="/c/${enc(c.name)}?tab=${t.id}">${t.label}${t.n != null ? ` <span class="n">${t.n}</span>` : ""}</a>`).join("")}</div>
+    <div class="ctab">${body}</div>`);
+}
+
+// ----- raw editor (any file)
+
+function setRaw(on) {
+  $("content").hidden = on;
+  $("editor").hidden = !on;
+  $("raw").hidden = on || $("toolbar").hidden;
+  $("save").hidden = !on;
+  $("cancel").hidden = !on;
+  if (on) { const path = currentPath(); $("editor").value = files.get(path).text; }
+}
+function currentPath() { const { parts } = parseHash(); return parts[0] === "f" ? parts[1] : parts[0] === "c" ? null : null; }
+
+async function saveRaw() {
+  const path = currentPath();
+  try { await writeFile(path, $("editor").value); }
+  catch (e) { $("status").textContent = "Save failed: " + e.message + (e.stale ? " Your text is still in the editor: copy it, press Cancel, and edit again." : ""); return; }
+  $("status").textContent = "Saved " + path + srcTag();
+  render();
+}
+
+// ---------- events ----------
+
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (t.closest("a.codelink")) return;   // RL-05 the search icon opens its own tab; it must not also open the row it sits in
+  if (t.closest("[data-scan]")) { runScan(); return; }
+  const fm = t.closest("[data-fmode]"); if (fm) { setFocusMode(fm.dataset.fmode === "1"); return; }
+  const fp = t.closest("[data-fpin]"); if (fp) { setFocus(focusChange() && focusChange().name === fp.dataset.fpin ? "none" : fp.dataset.fpin); return; }
+  const fk = t.closest("[data-fpick]"); if (fk) { setFocus(fk.dataset.fpick); return; }
+  const ref = t.closest("[data-ref]"); if (ref) { e.preventDefault(); return openRef(ref.dataset.ref); }
+  const jump = t.closest("[data-jump]"); if (jump) { const el = $(jump.dataset.jump); if (el) { el.scrollIntoView({ block: "start" }); } return; }
+  const us = t.closest("[data-src]"); if (us && us.dataset.go) { useSource(us.dataset.src); return go(us.dataset.go); }
+  const g = t.closest("[data-go]"); if (g && !t.closest("button, input, select")) return go(g.dataset.go);
+  const pr = t.closest("[data-print]"); if (pr) return printSheet($("content").dataset.path, pr.dataset.print);
+  const cp = t.closest("[data-copy]");
+  if (cp) {
+    const url = location.href.split("#")[0] + "#" + fileUrl($("content").dataset.path, cp.dataset.copy);
+    navigator.clipboard.writeText(url).then(() => { $("status").textContent = "Link copied"; }, () => { $("status").textContent = url; });
+    return;
+  }
+  const pli = t.closest("#pl li[data-n]"); if (pli) { palGo(+pli.dataset.n); return; }
+  if (t.id === "palette") { palClose(); return; }
+  const ed = t.closest("[data-edit]");
+  if (ed) {
+    const sec = ed.closest(".req"), i = +ed.dataset.edit;
+    const r = idx.reqs.filter((x) => x.path === $("content").dataset.path)[i];
+    sec.outerHTML = editForm(i, r);
+    return;
+  }
+  if (t.id === "addreq") {
+    const i = idx.reqs.filter((x) => x.path === $("content").dataset.path).length;
+    t.parentElement.insertAdjacentHTML("beforebegin", editForm(i, { title: "", body: "", scenarios: [{ title: "", steps: [] }] }));
+    t.hidden = true;
+    return;
+  }
+  const form = t.closest(".editform");
+  if (form) {
+    if (t.classList.contains("addsc")) form.querySelector(".scenarios").insertAdjacentHTML("beforeend", `<div class="scform"><div class="row"><input class="sct" placeholder="Scenario title"><button type="button" class="mini rm">Remove scenario</button></div><textarea class="scs" rows="4" spellcheck="false" placeholder="GIVEN ...&#10;WHEN ...&#10;THEN ..."></textarea></div>`);
+    else if (t.classList.contains("rm")) t.closest(".scform").remove();
+    else if (t.classList.contains("savereq")) saveReq(form);
+    else if (t.classList.contains("cancelreq")) cancelEdit();
+  }
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.id === "rqq") { rq.q = e.target.value; rq.exact = false; renderReqTable(); }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.dataset && e.target.dataset.task !== undefined) { toggleTask(e.target); return; }
+  if (e.target.id === "fsel") { setFocus(e.target.value); return; }
+  if (e.target.id === "rqcap") { rq.cap = e.target.value; renderReqTable(); }
+  if (e.target.dataset && e.target.dataset.scope) { rq.scope[e.target.dataset.scope] = e.target.checked; renderReqTable(); }
+});
+
+// ---------- handy extras ----------
+
+// text of a requirement, cached, for "mentioned in" and the palette
+function reqText(r) { return r._t || (r._t = r.title + "\n" + r.body + "\n" + r.scenarios.map((s) => s.title + " " + s.steps.join(" ")).join("\n")); }
+
+function mentionedIn(r) {
+  if (!r.ids.length) return "";
+  const res = r.ids.map((id) => new RegExp("(?<![\\w-])" + id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!\\d)", "i"));
+  const hits = idx.reqs.filter((o) => o.scope !== "archive" && !(o.path === r.path && o.index === r.index) && res.some((re) => re.test(reqText(o))));
+  if (!hits.length) return "";
+  const shown = hits.slice(0, 8);
+  return `<div class="refby">Mentioned in ${shown.map((o) => `<a data-go="${esc(fileUrl(o.path, o.index))}" title="${esc(o.ids.join(" ") + " " + o.name)}">${esc((o.ids.length ? o.ids.join(" ") + " · " : "") + trunc(o.name, 30))}</a>`).join("")}${hits.length > 8 ? ` +${hits.length - 8} more` : ""}</div>`;
+}
+
+function spyInit() {
+  const main = $("main");
+  const update = () => {
+    const top = main.getBoundingClientRect().top + 90;
+    let cur = 0;
+    document.querySelectorAll(".req").forEach((el, i) => { if (el.getBoundingClientRect().top <= top) cur = i; });
+    document.querySelectorAll(".toc a").forEach((a, i) => a.classList.toggle("cur", i === cur));
+  };
+  main.onscroll = () => requestAnimationFrame(update);
+  update();
+}
+
+async function toggleTask(box) {
+  const path = box.closest("ul").dataset.path, n = +box.dataset.task;
+  const text = L.toggleTaskText(files.get(path).text, n, box.checked);
+  const keep = $("main").scrollTop;
+  try { await writeFile(path, text); }
+  catch (e) { box.checked = !box.checked; $("status").textContent = "Save failed: " + e.message; if (e.stale) render(); return; }
+  $("status").textContent = "Saved " + path + srcTag();
+  render();
+  $("main").scrollTop = keep;
+}
+
+// theme
+function applyTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("sv-theme", t); $("theme").innerHTML = icon(t === "dark" ? "sun" : "moon"); }
+applyTheme(document.documentElement.dataset.theme || "light");
+$("theme").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+
+// collapse / expand scenarios
+$("fold").onclick = () => {
+  const all = [...document.querySelectorAll(".sc")];
+  const open = !all.some((d) => d.open);
+  all.forEach((d) => { d.open = open; });
+  $("fold").textContent = open ? "Collapse scenarios" : "Expand scenarios";
+};
+
+// jump palette (Ctrl+K or /)
+const pal = { sel: 0, list: [] };
+function palItems() {
+  const out = [{ l: "Overview", h: "page", u: "/" }, ...(shownSources().length > 1 ? [{ l: "Branches", h: "page", u: "/branches" }] : []), { l: "Dashboard", h: "page", u: "/dashboard" }, { l: "Pipeline", h: "page", u: "/pipeline" }, { l: "Timeline", h: "page", u: "/timeline" }, { l: "Compare changes", h: "page", u: "/compare" }, { l: "Matrix: requirements and specs by change", h: "page", u: "/matrix" }, { l: "Focus: the change I am working on", h: "page", u: "/focus" }, { l: "All requirements", h: "page", u: "/reqs" }];
+  for (const c of idx.caps.values()) out.push({ l: c.name, h: "spec", u: fileUrl(c.path) });
+  for (const c of idx.changes.values()) out.push({ l: c.name, h: c.archived ? "archived change" : "active change", u: "/c/" + enc(c.name) });
+  for (const r of idx.reqs) if (r.scope !== "archive") out.push({ l: `${r.ids.join(" ")} ${r.name}`.trim(), h: r.cap + (r.scope === "flight" ? " · in progress" : ""), u: fileUrl(r.path, r.index), t: reqText(r) });
+  for (const p of idx.other) out.push({ l: p, h: "file", u: fileUrl(p) });
+  return out;
+}
+function palRender() {
+  const q = $("pq").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const items = palItems();
+  let res = items.filter((i) => q.every((w) => (i.l + " " + i.h).toLowerCase().includes(w)));
+  if (q.length) res = res.concat(items.filter((i) => i.t && !res.includes(i) && q.every((w) => (i.l + " " + i.h + " " + i.t).toLowerCase().includes(w))));
+  pal.list = res.slice(0, 30);
+  pal.sel = 0;
+  $("pl").innerHTML = pal.list.map((i, n) => `<li data-n="${n}" class="${n ? "" : "sel"}">${esc(i.l)}<span>${esc(i.h)}</span></li>`).join("") || `<li class="hint">Nothing matches.</li>`;
+}
+function palOpen() { if (!idx) return; $("palette").hidden = false; $("pq").value = ""; palRender(); $("pq").focus(); }
+function palClose() { $("palette").hidden = true; }
+function palGo(n) { const i = pal.list[n]; if (i) { palClose(); go(i.u); } }
+function palMove(d) {
+  const lis = [...$("pl").querySelectorAll("li[data-n]")];
+  if (!lis.length) return;
+  pal.sel = (pal.sel + d + lis.length) % lis.length;
+  lis.forEach((li, i) => li.classList.toggle("sel", i === pal.sel));
+  lis[pal.sel].scrollIntoView({ block: "nearest" });
+}
+$("pq").addEventListener("input", palRender);
+$("searchbtn").onclick = palOpen;
+document.addEventListener("keydown", (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("palette").hidden ? palOpen() : palClose(); return; }
+  if (e.key === "/" && !typing && $("palette").hidden && $("help").hidden) {
+    e.preventDefault();
+    const f = $("rqq");
+    if (f) { f.focus(); f.select(); } else palOpen();
+    return;
+  }
+  if ($("palette").hidden) return;
+  if (e.key === "Escape") palClose();
+  else if (e.key === "ArrowDown") { e.preventDefault(); palMove(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); palMove(-1); }
+  else if (e.key === "Enter") { e.preventDefault(); palGo(pal.sel); }
+});
+
+// ---------- keyboard shortcuts (the full list is behind "?") ----------
+
+const kb = { cur: -1, row: -1, g: 0 };
+
+// leave an edit form without losing the selected requirement or the scroll position
+function cancelEdit() {
+  const keep = kb.cur, main = $("main"), top = main.scrollTop;
+  render();
+  kb.cur = keep;
+  const el = reqEls()[keep];
+  if (el) el.classList.add("kbsel");
+  main.style.scrollBehavior = "auto";
+  main.scrollTop = top;
+  main.style.scrollBehavior = "";
+}
+const reqEls = () => [...document.querySelectorAll("#reqlist > .req, #reqlist > .editform")];
+
+function moveReq(d) {
+  const els = reqEls();
+  if (!els.length) return;
+  if (kb.cur < 0) {
+    const spy = Math.max(0, [...document.querySelectorAll(".toc a")].findIndex((a) => a.classList.contains("cur")));
+    const belowTop = els[spy].getBoundingClientRect().top > $("main").getBoundingClientRect().top + 120;
+    kb.cur = d > 0 && belowTop ? spy : spy + d;
+  } else kb.cur += d;
+  kb.cur = Math.min(Math.max(kb.cur, 0), els.length - 1);
+  els.forEach((el) => el.classList.remove("kbsel"));
+  els[kb.cur].classList.add("kbsel");
+  els[kb.cur].scrollIntoView({ block: "start" });
+}
+
+function moveRow(d) {
+  const rows = [...document.querySelectorAll("#rqbody tr[data-go]")];
+  if (!rows.length) return;
+  kb.row = Math.min(Math.max(kb.row + (kb.row < 0 && d > 0 ? 1 : d), 0), rows.length - 1);
+  rows.forEach((r) => r.classList.remove("sel"));
+  rows[kb.row].classList.add("sel");
+  rows[kb.row].scrollIntoView({ block: "nearest" });
+}
+
+// the sidebar is a slide-in menu on narrow screens
+function navToggle(on) {
+  const open = on === undefined ? !document.body.classList.contains("navopen") : on;
+  document.body.classList.toggle("navopen", open);
+  $("menu").setAttribute("aria-expanded", String(open));
+}
+$("menu").onclick = () => navToggle();
+$("scrim").onclick = () => navToggle(false);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("navopen")) navToggle(false); });
+
+// settings dialog
+const setToggle = (on) => {
+  const box = $("settings"); box.hidden = on === undefined ? !box.hidden : !on;
+  if (!box.hidden) {
+    $("set-ids").value = settings.ids.join("\n"); $("set-later").value = settings.later;
+    $("set-warn").checked = settings.warnMain; $("set-untraced").checked = settings.untraced; $("set-stale").value = settings.staleDays; $("set-code").value = settings.codeSearch || ""; $("set-err").textContent = "";
+    renderSettingsSources();
+    checkRule();
+    $("set-ids").focus();
+  }
+};
+function renderSettingsSources() {
+  const box = $("set-sources"); box.hidden = sources.length < 2;   // hidden sources are listed here so they can be shown again
+  if (box.hidden) return;
+  const base = baseKey(), ov = srcOverrides();
+  $("set-srclist").innerHTML = sources.map((x) => `<div class="srcrow"><input class="srclabel" data-key="${esc(x.key)}" value="${esc(x.label)}" aria-label="Label of ${esc(x.folder)}" spellcheck="false">
+    <label class="chk"><input type="radio" name="srcbase" value="${esc(x.key)}" ${x.key === base ? "checked" : ""}> base</label>
+    <label class="chk"><input type="checkbox" class="srchide" data-key="${esc(x.key)}" ${S.isHidden(x.key, ov) ? "checked" : ""}> hide</label>
+    <span class="meta">${esc(x.key === "." ? x.folder : x.key)}${x.branch ? " · branch " + esc(x.branch) : x.detached ? " · detached at " + esc(x.detached) : " · no git info"}</span></div>`).join("");
+}
+function sourcesError() {
+  if (sources.length < 2) return "";
+  const shown = [...document.querySelectorAll("#set-srclist .srchide")].filter((c) => !c.checked).length;
+  return shown ? "" : "Keep at least one source visible.";
+}
+function saveSettingsSources() {
+  if (sources.length < 2) return;
+  const ov = {};
+  document.querySelectorAll("#set-srclist .srcrow").forEach((row) => {
+    const i = row.querySelector(".srclabel"), h = row.querySelector(".srchide");
+    const x = sources.find((y) => y.key === i.dataset.key), v = i.value.trim();
+    if (!x) return;
+    const o = {};
+    if (v && v !== S.labelOf({ ...x }, {})) o.label = v;
+    if (h.checked) o.hidden = true;
+    if (o.label || o.hidden) ov[x.key] = o;
+  });
+  localStorage.setItem(SRC_LABELS_KEY, JSON.stringify(ov));
+  const picked = document.querySelector('#set-srclist input[name="srcbase"]:checked');
+  if (picked) localStorage.setItem(SRC_BASE_KEY, picked.value);
+  relabel();
+  if (!shownSources().some((x) => x.key === activeKey)) activeKey = baseKey();   // the source on screen was just hidden
+  files = activeSrc().files;
+  renderSourceSwitch();
+}
+$("setbtn").onclick = () => setToggle();
+$("set-cancel").onclick = () => setToggle(false);
+$("settings").addEventListener("click", (e) => { if (e.target.id === "settings") setToggle(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("settings").hidden) setToggle(false); });
+// RL-07 the two agent instructions, each with a Copy button
+$("set-idrule").textContent = L.ID_RULE;
+$("set-rule").textContent = L.AGENT_RULE;
+function copyButton(id, text) {
+  $(id).onclick = () => {
+    const done = (ok) => { $(id).textContent = ok ? "Copied" : "Select and copy"; setTimeout(() => { $(id).textContent = "Copy"; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
+    else done(false);
+  };
+}
+copyButton("set-copyidrule", L.ID_RULE);
+copyButton("set-copyrule", L.AGENT_RULE);
+// RL-08 read-only: where each instruction already is, for the source on screen. Nothing is written.
+let ruleCheckRun = 0;
+async function checkRule() {
+  const x = activeSrc(), run = ++ruleCheckRun, boxes = [$("set-idcheck"), $("set-rulecheck")];
+  if (!x) { boxes.forEach((b) => { b.hidden = true; }); return; }
+  const read = async (dir, name) => { try { return await readAt(dir, name); } catch { return ""; } };   // a missing file holds nothing
+  const cfg = await read(x.dir, "config.yaml");
+  const repo = x.parent ? { "AGENTS.md": await read(x.parent, "AGENTS.md"), "CLAUDE.md": await read(x.parent, "CLAUDE.md") } : null;
+  if (run !== ruleCheckRun) return;   // the dialog was opened again meanwhile
+  const group = (names, texts, rule) => texts ? { names, found: names.filter((n) => L.ruleFoundIn(texts[n], rule)) } : { names, outside: true };
+  const show = (box, groups) => {
+    box.innerHTML = L.ruleChecks(groups).map((c) => {
+      const n = c.state === "found" ? "done" : c.state === "missing" ? "warn" : "help";
+      return `<span class="rulecheck ${c.state}">${icon(n, "ic-" + n)}<span>${esc(c.text)}</span></span>`;
+    }).join("");
+    box.hidden = false;
+  };
+  show(boxes[0], [group(["config.yaml"], { "config.yaml": cfg }, L.ID_RULE)]);
+  show(boxes[1], [group(["config.yaml"], { "config.yaml": cfg }, L.AGENT_RULE), group(["AGENTS.md", "CLAUDE.md"], repo, L.AGENT_RULE)]);
+}
+$("set-reset").onclick = () => { const d = settingsDefaults(); $("set-ids").value = d.ids.join("\n"); $("set-later").value = d.later; $("set-warn").checked = d.warnMain; $("set-untraced").checked = d.untraced; $("set-stale").value = d.staleDays; $("set-code").value = d.codeSearch; };
+$("set-save").onclick = () => {
+  const ids = $("set-ids").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const later = $("set-later").value.trim();
+  try { ids.forEach((s) => new RegExp(s)); if (later) new RegExp(later); }
+  catch (e) { $("set-err").textContent = "Not a valid pattern: " + e.message; return; }
+  const stale = Math.round(Number($("set-stale").value));
+  if (!(stale >= 1 && stale <= 365)) { $("set-err").textContent = "Quiet days must be a whole number from 1 to 365."; return; }
+  const codeSearch = $("set-code").value.trim();
+  const codeChk = L.codeLinkCheck(codeSearch);   // RL-02
+  if (!codeChk.ok) { $("set-err").textContent = codeChk.error; return; }
+  const srcErr = sourcesError();
+  if (srcErr) { $("set-err").textContent = srcErr; return; }
+  if (!discardOk()) return;   // saving Settings redraws the page, which would drop an unsaved edit
+  settings = { ids, later, warnMain: $("set-warn").checked, untraced: $("set-untraced").checked, staleDays: stale, codeSearch };
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  saveSettingsSources();
+  applySettings();
+  setToggle(false);
+  if (idx) { rebuild(); render(); }
+  if (sources.length) sourceStatus();
+  $("status").textContent = "Settings saved";
+};
+
+const helpToggle = (on) => { $("help").hidden = on === undefined ? !$("help").hidden : !on; };
+$("helpbtn").onclick = () => helpToggle();
+document.addEventListener("click", (e) => { if (e.target.id === "help") helpToggle(false); });
+
+document.addEventListener("keydown", (e) => {
+  const t = e.target, tag = t.tagName || "";
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag) || t.isContentEditable;
+  if (typing) {
+    const form = t.closest && t.closest(".editform");
+    if (form && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveReq(form); }
+    else if (form && e.key === "Escape") { e.preventDefault(); cancelEdit(); }
+    else if (e.key === "Escape" && t.id === "rqq") t.blur();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || !idx) return;
+  if (!$("settings").hidden) return;
+  if (!$("help").hidden) { if (e.key === "Escape" || e.key === "?") helpToggle(false); return; }
+  if (!$("palette").hidden) return;
+  if (e.key === "?") { helpToggle(true); return; }
+
+  if (kb.g && Date.now() - kb.g < 1200) {           // second key of "g <key>"
+    kb.g = 0;
+    const to = { o: "/", d: "/dashboard", p: "/pipeline", t: "/timeline", c: "/compare", m: "/matrix", b: "/branches", f: "/focus", r: "/reqs" }[e.key];
+    if (to) { e.preventDefault(); go(to); }
+    return;
+  }
+  if (e.key === "g") { kb.g = Date.now(); return; }
+
+  const onSpec = !!$("reqlist"), onReqs = !!$("rqbody");
+  const k = e.key;
+  if (onSpec) {
+    const cur = reqEls()[kb.cur];
+    if (k === "j") { e.preventDefault(); moveReq(1); }
+    else if (k === "k") { e.preventDefault(); moveReq(-1); }
+    else if (k === "z") $("fold").click();
+    else if (k === "v") $("cols").click();
+    else if (cur && k === "e") {
+      e.preventDefault();
+      const b = cur.querySelector("[data-edit]"); if (b) { b.click(); const f = reqEls()[kb.cur]; f && f.querySelector(".rb").focus(); }
+    }
+    else if (cur && k === "o") cur.querySelectorAll(".sc").forEach((d) => { d.open = !d.open; });
+    else if (k === "p") { const p = $("content").dataset.path; if (p) printSheet(p, cur ? cur.dataset.i : null); }
+    else if (cur && k === "y") { const b = cur.querySelector("[data-copy]"); if (b) b.click(); }
+  } else if (onReqs) {
+    if (k === "j") { e.preventDefault(); moveRow(1); }
+    else if (k === "k") { e.preventDefault(); moveRow(-1); }
+    else if (k === "Enter") { const r = document.querySelector("#rqbody tr.sel"); if (r) go(r.dataset.go); }
+    else if (k === "f") { e.preventDefault(); $("rqq").focus(); $("rqq").select(); }
+    else if (k === "c") { const s = $("rqcap"); s.selectedIndex = (s.selectedIndex + 1) % s.options.length; rq.cap = s.value; renderReqTable(); }
+    else if (k === "x") { rq.q = ""; rq.exact = false; rq.cap = ""; rq.scope = { current: true, flight: true, archive: false }; viewReqs(); $("rqq").blur(); }
+    else if (k === "1" || k === "2" || k === "3") { const b = document.querySelector(`[data-scope="${["current", "flight", "archive"][+k - 1]}"]`); if (b) b.click(); }
+  }
+});
+
+// chart tooltips: one floating readout for every [data-tv] mark, on hover and on keyboard focus
+const tip = document.createElement("div");
+tip.id = "tip"; tip.hidden = true;
+document.body.appendChild(tip);
+function showTip(el, x, y) {
+  tip.replaceChildren();
+  const v = document.createElement("strong"); v.textContent = el.dataset.tv;
+  const l = document.createElement("span"); l.textContent = el.dataset.tl;
+  tip.append(v, l);
+  tip.hidden = false;
+  tip.style.left = Math.min(x + 12, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = Math.max(8, y - tip.offsetHeight - 10) + "px";
+}
+document.addEventListener("pointermove", (e) => { const m = e.target.closest && e.target.closest("[data-tv]"); if (m) showTip(m, e.clientX, e.clientY); else tip.hidden = true; });
+document.addEventListener("focusin", (e) => { const m = e.target.closest("[data-tv]"); if (m) { const b = m.getBoundingClientRect(); showTip(m, b.left + b.width / 2, b.top); } });
+document.addEventListener("focusout", () => { tip.hidden = true; });
+
+$("cols").onclick = () => setCols(!$("content").classList.contains("showcols"));
+$("print").onclick = () => { const p = $("content").dataset.path; if (p && $("reqlist")) printSheet(p); };
+$("open").onclick = pickFolder;
+$("reload").onclick = () => { if (rootDir && discardOk()) loadDir(rootDir); };
+$("raw").onclick = () => { if (currentPath()) setRaw(true); };
+$("cancel").onclick = () => setRaw(false);
+$("save").onclick = saveRaw;
+window.addEventListener("hashchange", render);
+window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "s" && !$("editor").hidden) { e.preventDefault(); saveRaw(); }
+});
+
+$("appver").textContent = typeof APP_VERSION === "string" ? APP_VERSION : "";
+// Offline copy and "Install app" (sw.js). Network first, so a reload always shows the newest files when online.
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register("sw.js").catch(() => { /* the viewer works without it */ });
+}
+
+(async function init() {
+  if (!window.showDirectoryPicker) { $("status").textContent = "This browser has no folder access. Use Chrome or Edge."; return; }
+  const last = await idb.get();
+  if (!last) return;
+  // Same folder as last time: load it at once if the browser still allows it (the page stays on its current route).
+  let perm = "prompt";
+  try { perm = await last.queryPermission({ mode: "readwrite" }); } catch { /* ask below */ }
+  if (perm === "granted") { await loadDir(last); return; }
+  const reopen = async () => {
+    try {
+      if ((await last.requestPermission({ mode: "readwrite" })) === "granted") return loadDir(last);
+      $("status").textContent = "Permission not granted.";
+    } catch (e) { $("status").textContent = `Could not reopen: ${e.name}: ${e.message}`; }
+  };
+  $("reopen").innerHTML = icon("folder") + `<span class="lbl">Reopen ${esc(last.name)}</span>`;
+  $("reopen").hidden = false;
+  $("reopen").onclick = reopen;
+  $("tree").innerHTML = `<p class="hint">Last folder: <b>${esc(last.name)}</b>. The browser asks again after a reload.</p><p class="hint"><button class="primary" id="reopen2">Reopen ${esc(last.name)}</button></p>
+    <p class="hint">To skip this prompt, choose <b>Allow on every visit</b> when the browser asks.</p>`;
+  $("reopen2").onclick = reopen;
+})();

@@ -1,0 +1,43 @@
+{
+  "name": "openspec-explorer",
+  "version": "0.2.0",
+  "description": "Browser viewer and editor for an OpenSpec folder. Runs on localhost; no backend, no runtime dependencies.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/marfago-labs/openspec-explorer.git"
+  },
+  "homepage": "https://github.com/marfago-labs/openspec-explorer#readme",
+  "bugs": "https://github.com/marfago-labs/openspec-explorer/issues",
+  "keywords": [
+    "openspec",
+    "spec",
+    "requirements",
+    "viewer",
+    "spec-driven-development"
+  ],
+  "bin": {
+    "openspec-explorer": "bin/openspec-explorer.mjs"
+  },
+  "files": [
+    "app/",
+    "bin/",
+    "!**/*.bak"
+  ],
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "npm run test:unit && npm run test:roundtrip && npm run test:bdd",
+    "test:unit": "node --test test/unit/parse.test.cjs test/unit/logic.test.cjs test/unit/dashboard.test.cjs test/unit/sources.test.cjs test/unit/branches.test.cjs test/unit/scan.test.cjs test/unit/serve.test.cjs test/unit/cli.test.cjs test/unit/pwa.test.cjs test/unit/package.test.cjs test/unit/security.test.cjs",
+    "test:roundtrip": "node test/roundtrip.cjs",
+    "test:bdd": "cucumber-js test/bdd/features",
+    "version": "node tools/sync-version.mjs && git add app/js/version.js",
+    "icons": "node tools/icons.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
+    "playwright-core": "^1.66.1"
+  }
+}
