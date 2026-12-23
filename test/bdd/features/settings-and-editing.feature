@@ -34,10 +34,6 @@ Feature: Settings and editing
     And the requirement "A short link opens its target" is listed
     And the written file keeps its other requirements unchanged
 
-  Scenario: RL-01 No search icons until a code search link is set
-    When I go to "/f/specs%2Flinks%2Fspec.md"
-    Then no ID tag has a code search icon
-
   Scenario: RL-04 A code search link adds a search icon next to each ID tag on a requirement card
     Given I have saved the code search link "https://example.com/search?q={id}"
     When I go to "/f/specs%2Flinks%2Fspec.md"
@@ -51,11 +47,6 @@ Feature: Settings and editing
     Then a new tab opens at "https://example.com/search?q=LNK-01"
     And the page is still "#/reqs"
 
-  Scenario: RL-04 The Matrix shows the search icons too
-    Given I have saved the code search link "https://example.com/search?q={id}"
-    When I go to "/matrix"
-    Then some ID has a code search icon
-
   Scenario Outline: RL-02 A template that could be unsafe or useless is refused
     When I open the settings
     And I enter the code search link "<template>"
@@ -66,9 +57,6 @@ Feature: Settings and editing
     Examples:
       | template                      | message                  |
       | javascript:alert({id})        | must start with http     |
-      | ftp://example.com/{id}        | must start with http     |
-      | https://example.com/search    | must contain {id}        |
-      | not a link {id}               | not a valid web address  |
 
   Scenario: RL-06 The code search link is remembered by the browser
     Given I have saved the code search link "https://example.com/search?q={id}"

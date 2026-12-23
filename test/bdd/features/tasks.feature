@@ -14,11 +14,7 @@ Feature: Ticking tasks
     And the file "changes/add-analytics/tasks.md" contains "- [x] 2.2 Ninety-day window"
     And the task "2.2 Ninety-day window" is ticked
     And the active tab is "Tasks 4/5"
-
-  Scenario: Ticking a task leaves every other line of the file alone
-    When I go to "/c/add-analytics?tab=tasks"
-    And I tick the task "2.2 Ninety-day window"
-    Then the file "changes/add-analytics/tasks.md" contains "- [x] 1.1 Record a visit on redirect"
+    And the file "changes/add-analytics/tasks.md" contains "- [x] 1.1 Record a visit on redirect"
     And the file "changes/add-analytics/tasks.md" contains "## 2. Reading"
 
   Scenario: Archived changes are read only

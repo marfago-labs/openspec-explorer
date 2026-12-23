@@ -14,7 +14,6 @@ When("I open the raw editor", async function () { await this.page.click("#raw");
 When("I append {string} to the raw editor", async function (t) { await this.page.fill("#editor", (await this.page.inputValue("#editor")) + t); });
 When("I save the raw editor", async function () { await this.page.click("#save"); });
 Then("the raw editor still holds {string}", async function (t) { assert.ok((await this.page.inputValue("#editor")).includes(t)); });
-Then("the raw editor is closed", async function () { await this.eventually(async () => assert.ok(await this.page.locator("#editor").isHidden())); });
 
 // ----- the requirement form
 Then("the requirement form is still open", async function () { assert.ok(await this.page.locator(".editform").count()); });
@@ -54,10 +53,6 @@ Then("the file {string} still reads {string} on disk", async function (path, tex
 Then("the file {string} has the line {string} exactly", async function (path, line) {
   await this.eventually(async () => assert.ok((await this.fileText(path)).split(/\r?\n/).includes(line), (await this.fileText(path))));
 });
-Then("the spec {string} of the change is not labelled {string}", async function (spec, label) {
-  const t = await this.page.locator("#content").innerText();
-  assert.ok(!new RegExp(spec + "[\\s\\S]{0,80}" + label, "i").test(t), t.slice(0, 400));
-});
 Then("the comparison says {string} for the requirement {string}", async function (verdict, title) {
   await this.eventually(async () => {
     const h = await this.page.locator(".pairc h4").allInnerTexts();
@@ -66,9 +61,6 @@ Then("the comparison says {string} for the requirement {string}", async function
 });
 Then("the requirement {string} is the one highlighted", async function (title) {
   await this.eventually(async () => assert.ok((await this.page.locator(".req.flash").first().innerText()).includes(title), await this.page.locator(".req.flash").allInnerTexts().then(JSON.stringify)));
-});
-Then("the highlighted requirement is marked {string}", async function (kind) {
-  await this.eventually(async () => { const t = await this.page.locator(".req.flash").allInnerTexts(); assert.equal(t.length, 1, JSON.stringify(t)); assert.ok(t[0].includes(kind), t[0].slice(0, 120)); });
 });
 Then("the highlighted requirement says {string}", async function (text) {
   await this.eventually(async () => { const t = await this.page.locator(".req.flash").allInnerTexts(); assert.equal(t.length, 1, JSON.stringify(t)); assert.ok(t[0].includes(text), t[0].slice(0, 160)); });

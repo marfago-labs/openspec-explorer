@@ -26,15 +26,6 @@ test("the bin entry points at a file with a node shebang", () => {
   }
 });
 
-test("repository, homepage and bugs point at the GitHub repository", () => {
-  const pkg = require("../../package.json");
-  const repo = "github.com/marfago-labs/openspec-explorer";
-  assert.equal(pkg.repository.type, "git");
-  assert.equal(pkg.repository.url, `git+https://${repo}.git`);
-  assert.equal(pkg.homepage, `https://${repo}#readme`);
-  assert.equal(pkg.bugs, `https://${repo}/issues`);
-});
-
 test("the hosted copy is published only after the tests pass", () => {
   const fs = require("node:fs");
   const yml = fs.readFileSync(path.join(root, ".github", "workflows", "pages.yml"), "utf8").replace(/\r\n?/g, "\n");

@@ -13,12 +13,6 @@ Feature: Opening an OpenSpec folder
     Then I see "Your files stay on this computer"
     And I see "sends nothing anywhere"
 
-  Scenario: The note gives way to the folder once it is open
-    Given the example folder
-    When I open the viewer and pick the folder
-    Then I see "2 capabilities"
-    And I do not see "Your files stay on this computer"
-
   Scenario: The overview summarises the folder
     Given the example folder
     When I open the viewer and pick the folder
@@ -28,6 +22,7 @@ Feature: Opening an OpenSpec folder
     And the menu lists "accounts"
     And the menu lists "links"
     And the menu lists "add-analytics"
+    And I do not see "Your files stay on this computer"
 
   Scenario: Every page of the viewer opens without errors
     Given I have opened the viewer

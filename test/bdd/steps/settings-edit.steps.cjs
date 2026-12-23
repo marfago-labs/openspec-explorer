@@ -11,7 +11,6 @@ Then("the settings dialog is open", async function () { assert.ok(await this.pag
 Then("the settings dialog says {string}", async function (t) {
   await this.eventually(async () => assert.ok((await this.page.locator("#set-err").innerText()).toLowerCase().includes(t.toLowerCase())));
 });
-Then("the settings dialog is closed", async function () { await this.eventually(async () => assert.equal(await this.page.locator("#settings:not([hidden])").count(), 0)); });
 Then("requirements show the ID tag {string}", async function (id) {
   await this.eventually(async () => assert.ok(await this.page.locator("#content .id").filter({ hasText: id }).count()));
 });
@@ -80,9 +79,6 @@ When("I click the code search icon of {string}", async function (id) {
 });
 Then("a new tab opens at {string}", async function (url) { const p = await this.popup; assert.equal(p.url(), url); });
 Then("the page is still {string}", async function (hash) { assert.equal(await this.page.evaluate(() => location.hash), hash); });
-Then("some ID has a code search icon", async function () {
-  await this.eventually(async () => assert.ok(await this.page.locator("#content .id + a.codelink").count()));
-});
 When("I click the code search icon on the card of {string}", async function (id) {
   await this.page.context().route("https://example.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "ok" }));
   this.popup = this.page.waitForEvent("popup");

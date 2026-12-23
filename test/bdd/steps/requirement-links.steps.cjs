@@ -16,9 +16,6 @@ Given("the browser already holds the code search link {string}", async function 
 // ----- settings
 When("I press Reset to defaults", async function () { await this.page.click("#set-reset"); });
 When("I cancel the settings", async function () { await this.page.click("#set-cancel"); await this.page.waitForSelector("#settings", { state: "hidden" }); });
-Then("the browser storage holds the code search link {string}", async function (t) {
-  assert.equal(await this.page.evaluate(() => JSON.parse(localStorage.getItem("sv-settings")).codeSearch), t);
-});
 
 // ----- icons
 const icons = (page, scope = "#content") => page.locator(`${scope} a.codelink`);
@@ -127,9 +124,6 @@ const putRule = function (p, rule) {
   }
 };
 Given("the file {string} holds the {word} instruction", function (p, which) { assert.ok(RULES[which], "no " + which + " instruction"); putRule.call(this, p, RULES[which]); });
-Given("the file {string} holds a reworded agent instruction", function (p) {
-  this.addFile(p, AGENT_RULE.replace("exact ID", "ID") + "\n");
-});
 const notes = (page, box) => page.locator(`${box} .rulecheck`).evaluateAll((els) => els.map((e) => `${e.className.replace("rulecheck ", "")} ${e.innerText}`).join(" | "));
 Then("the ID instruction check shows {string}", async function (t) {
   await this.eventually(async () => assert.equal(await notes(this.page, "#set-idcheck"), t));

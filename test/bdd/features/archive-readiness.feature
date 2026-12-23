@@ -12,6 +12,7 @@ Feature: Archive readiness
     When I go to "/c/expiring-links?tab=overview"
     Then the checklist says "6 of 6 checks pass"
     And the current stage is "Ready to archive"
+    And the checklist has the note "add-analytics"
 
   Scenario: Capabilities that are not written yet keep a finished change open
     Given every task of "add-analytics" is done
@@ -27,13 +28,6 @@ Feature: Archive readiness
     When I go to "/c/add-analytics?tab=overview"
     Then the check "Every task is done" is open
     And I see "2 still open"
-
-  Scenario: Another change on the same requirement is a note, not a failure
-    Given every task of "expiring-links" is done
-    And I have opened the viewer
-    When I go to "/c/expiring-links?tab=overview"
-    Then the checklist has the note "add-analytics"
-    And the checklist says "6 of 6 checks pass"
 
   Scenario: Archived changes have no checklist
     Given I have opened the viewer

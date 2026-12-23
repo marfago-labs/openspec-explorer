@@ -12,9 +12,11 @@ Feature: Changes that have gone quiet
     Then the quiet row names "expiring-links"
     And the quiet row says "no edit for 12 days"
 
-  Scenario: Recently edited changes are not flagged
+  Scenario: Recently edited changes are shown and not flagged
     Given I have opened the viewer
     Then there is no quiet row
+    And I see "Recently edited"
+    And I do not see "File dates are not shown"
 
   Scenario: The number of quiet days is a setting
     Given every file of "expiring-links" was last edited 12 days ago
@@ -41,8 +43,3 @@ Feature: Changes that have gone quiet
     And I see "In progress"
     And I see "created 2026-12-14"
     And I see "2/4 tasks"
-
-  Scenario: Real edit dates are shown
-    Given I have opened the viewer
-    Then I see "Recently edited"
-    And I do not see "File dates are not shown"

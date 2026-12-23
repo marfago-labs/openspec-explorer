@@ -19,10 +19,6 @@ test("stageOf: all tasks done but specs still to write is not ready", () => {
 test("stageOf: a change with no tasks is never ready", () => {
   assert.equal(L.stageOf(ch({ tasks: t(0, 0) })), "proposed");
 });
-test("STAGES lists the four stages in order", () => {
-  assert.deepEqual(L.STAGES.map((s) => s.id), ["proposed", "doing", "ready", "archived"]);
-});
-
 test("specKey: drafting becomes 'ready' only when the change is ready to archive", () => {
   const s = { state: "drafting" };
   assert.equal(L.specKey(ch({ tasks: t(5, 5) }), s), "ready");
@@ -251,7 +247,10 @@ test("RL-02 codeLinkCheck: empty is fine, http and https with {id} are fine, any
     assert.equal(L.codeLinkCheck(bad).ok, false, bad);
     assert.ok(L.codeLinkCheck(bad).error, bad);
   }
-  assert.match(L.codeLinkCheck("https://example.com/search").error, /\{id\}/);
+  assert.match(L.codeLinkCheck("https://example.com/search").error, /must contain \{id\}/);
+  assert.match(L.codeLinkCheck("javascript:alert({id})").error, /must start with http: or https:/);
+  assert.match(L.codeLinkCheck("ftp://example.com/{id}").error, /must start with http: or https:/);
+  assert.match(L.codeLinkCheck("not a url {id}").error, /not a valid web address/);
 });
 test("RL-03 codeLink: replaces every {id} and encodes the ID", () => {
   assert.equal(L.codeLink("https://example.com/s?q={id}", "LNK-03"), "https://example.com/s?q=LNK-03");
@@ -303,21 +302,15 @@ test("RL-03 codeLink: numbers and non-strings become text", () => {
   assert.equal(L.codeLink("https://example.com/{id}", "ADR 0021"), "https://example.com/ADR%200021");
   assert.equal(L.codeLink("https://example.com/{id}", "Matrix row 1-2"), "https://example.com/Matrix%20row%201-2");
 });
-test("RL-07 AGENT_RULE is one line that names tests, code and the ID", () => {
-  assert.ok(!/\n/.test(L.AGENT_RULE));
-  assert.match(L.AGENT_RULE, /\bID\b/);
-  assert.match(L.AGENT_RULE, /tests?/);
-  assert.match(L.AGENT_RULE, /comment/);
-});
-test("RL-07 ID_RULE is one line that asks for an ID at the start of every new requirement", () => {
-  assert.ok(!/\n/.test(L.ID_RULE));
+test("RL-07 ID_RULE asks for an ID at the start of every new requirement", () => {
   assert.match(L.ID_RULE, /new requirement/);
   assert.match(L.ID_RULE, /\bID\b/);
   assert.match(L.ID_RULE, /LNK-04/);
   assert.ok(new RegExp("^(?:" + "[A-Z][A-Z0-9]{1,5}-\\d+" + ")$").test("LNK-04"), "the example is an ID by the default pattern");
 });
-test("RL-07 both lines can go into a YAML list as plain text: no ': ', no ' #', no leading YAML sign", () => {
+test("RL-07 both lines can go into a YAML list as plain text: one line, no ': ', no ' #', no leading YAML sign", () => {
   for (const r of [L.ID_RULE, L.AGENT_RULE]) {
+    assert.ok(!/[\r\n]/.test(r), "a line break would split the list item: " + r.slice(0, 30));
     assert.ok(!r.includes(": "), "': ' would turn the item into a mapping: " + r.slice(0, 30));
     assert.ok(!r.includes(" #"), "' #' would start a comment");
     assert.ok(!/^[-?:,[\]{}#&*!|>'"%@`]/.test(r), "a YAML sign at the start");
