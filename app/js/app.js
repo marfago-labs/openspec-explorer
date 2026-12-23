@@ -1669,6 +1669,8 @@ $("appkind").textContent = "not a release";
 $("appdetail").textContent = ver.detail;
 $("startver").textContent = `OpenSpec Explorer ${ver.label}` + (ver.kind === "preview" ? ", not a release" : "");
 $("startver").title = ver.detail;
+$("applinks").innerHTML = L.projectLinks(typeof APP_VERSION === "string" ? APP_VERSION : "", typeof APP_BUILD === "object" ? APP_BUILD : null)
+  .map((l) => `<a data-link="${l.id}" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(" · ");
 // Offline copy and "Install app" (sw.js). Network first, so a reload always shows the newest files when online.
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("sw.js").catch(() => { /* the viewer works without it */ });

@@ -154,6 +154,19 @@
       detail: `Not a release: built at tag ${build.tag}, but the page says ${v}${on}${at}.${dirty}` };
     return { release: false, kind: "preview", label: `${v} (${build.commit || "unknown"})`, detail: `Not a release: built${on}${at}.${dirty}` };
   }
-  const api = { versionInfo, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  // Links in the help dialog. The changelog is the one this copy was built from: the release tag, the commit of a
+  // build between releases, or main for local files (which commit they hold is not known).
+  const REPO = "https://github.com/marfago-labs/openspec-explorer";
+  function projectLinks(version, build) {
+    const info = versionInfo(version, build);
+    const ref = info.release ? "v" + version : build && build.commit ? build.commit : "main";
+    return [
+      { id: "repo", label: "Source code", url: REPO },
+      { id: "readme", label: "README", url: REPO + "#readme" },
+      { id: "changelog", label: "Changelog", url: `${REPO}/blob/${encodeURIComponent(ref)}/CHANGELOG.md` },
+      { id: "issues", label: "Report a problem", url: REPO + "/issues" },
+    ];
+  }
+  const api = { REPO, projectLinks, versionInfo, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

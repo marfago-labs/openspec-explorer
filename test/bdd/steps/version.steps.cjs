@@ -27,3 +27,15 @@ Then("the help does not mark it as anything", async function () {
 Then("the start screen says {string}", async function (t) {
   await this.eventually(async () => assert.equal(await this.page.locator("#startver").innerText(), V(t)));
 });
+Then("the help links to {string} at {string}", async function (label, url) {
+  const a = this.page.locator("#applinks a", { hasText: label });
+  assert.equal(await a.count(), 1, "no link " + label);
+  assert.equal(await a.getAttribute("href"), V(url));
+  assert.equal(await a.getAttribute("target"), "_blank");
+  assert.equal(await a.getAttribute("rel"), "noopener noreferrer");
+});
+When("I click the help link {string}", async function (label) {
+  await this.page.context().route("https://github.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "ok" }));   // never the real site
+  this.popup = this.page.waitForEvent("popup");
+  await this.page.locator("#applinks a", { hasText: label }).click();
+});

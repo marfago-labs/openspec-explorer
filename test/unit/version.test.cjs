@@ -99,3 +99,20 @@ test("stamp-build.mjs writes what git says about the commit", { skip: !hasGit() 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 function hasGit() { try { execFileSync("git", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } }
+
+test("projectLinks: source, README, changelog of this very copy, issues", () => {
+  const pkg = require("../../package.json");
+  assert.equal(L.REPO + "#readme", pkg.homepage, "REPO follows package.json");
+  assert.equal(L.REPO + "/issues", pkg.bugs);
+  const by = (v, b) => Object.fromEntries(L.projectLinks(v, b).map((l) => [l.id, l.url]));
+  const rel = by("0.2.0", { tag: "v0.2.0", ahead: 0, commit: "abc1234" });
+  assert.deepEqual(Object.keys(rel), ["repo", "readme", "changelog", "issues"]);
+  assert.equal(rel.repo, L.REPO);
+  assert.equal(rel.changelog, L.REPO + "/blob/v0.2.0/CHANGELOG.md", "a release: the changelog at its tag");
+  assert.equal(by("0.2.0", { tag: "v0.2.0", ahead: 3, commit: "def5678" }).changelog, L.REPO + "/blob/def5678/CHANGELOG.md", "between releases: at its commit");
+  assert.equal(by("0.2.0", null).changelog, L.REPO + "/blob/main/CHANGELOG.md", "local files: main");
+  for (const l of L.projectLinks("0.2.0", null)) assert.match(l.url, /^https:\/\/github\.com\//);
+});
+test("the changelog the help dialog links to exists", () => {
+  assert.ok(fs.existsSync(path.join(root, "CHANGELOG.md")));
+});

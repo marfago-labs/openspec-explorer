@@ -11,23 +11,24 @@ npm versions are *staged*, not published directly. The release workflow uploads 
 
 A version tag (`v*`) starts two workflows:
 
-- `release.yml` checks that the tag matches `package.json`, runs `npm test`, shows the package contents, stages the version on npm, and creates a GitHub release with generated notes. npm adds provenance when the repository is public.
+- `release.yml` checks that the tag matches `package.json`, runs `npm test`, shows the package contents, stages the version on npm, and creates a GitHub release whose text is that version's section of `CHANGELOG.md`. It stops before the tests when the changelog has no notes for the tag. npm adds provenance when the repository is public.
 - `pages.yml` runs `npm test`, then publishes `app/` to GitHub Pages. It also runs by hand from the Actions tab, from any commit.
 
 Both stamp `app/js/build.js` (`tools/stamp-build.mjs`, from `git describe`) before they publish, so the page knows where it was built from. Only a build made exactly at the tag of its own version, with nothing uncommitted, shows as a release ("0.2.0"). A hosted copy published by hand between releases shows as "0.2.0+3 (abc1234)" with a "not a release" mark, and a copy run from local files as "0.2.0 (local files)". The committed `build.js` stays unstamped; a unit test checks that.
 
 ## Making a release
 
-1. Check that `npm test` passes and that `npm pack --dry-run` lists only `app/`, `bin/`, `package.json`, `README.md` and `LICENSE`. `test/unit/package.test.cjs` checks the package contents too.
-2. Bump the version, and push the commit and its tag:
+1. Write what the release changes under `## Unreleased` in `CHANGELOG.md`, grouped as *Added*, *Changed* and *Fixed*, and commit it.
+2. Check that `npm test` passes and that `npm pack --dry-run` lists only `app/`, `bin/`, `package.json`, `README.md`, `CHANGELOG.md` and `LICENSE`. `test/unit/package.test.cjs` checks the package contents too.
+3. Bump the version, and push the commit and its tag:
 
    ```sh
    npm version patch        # or minor / major
    git push --follow-tags
    ```
 
-   `npm version` updates `package.json` and `app/js/version.js`, commits, and tags `vX.Y.Z`.
-3. When the Release workflow has passed, approve the staged version, either on npmjs.com (the package's **Staged Packages** tab) or from a terminal signed in as a maintainer:
+   `npm version` updates `package.json` and `app/js/version.js`, renames `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z - <today>` under a new empty Unreleased section, commits, and tags `vX.Y.Z`. When the Unreleased section is empty it stops before changing anything.
+4. When the Release workflow has passed, approve the staged version, either on npmjs.com (the package's **Staged Packages** tab) or from a terminal signed in as a maintainer:
 
    ```sh
    npm stage list openspec-explorer

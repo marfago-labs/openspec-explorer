@@ -180,7 +180,8 @@ CI (`.github/workflows/`):
 | `app/js/parse.js`, `logic.js`, `branches.js`, `scan.js`, `sources.js`, `dashboard.js` | Parsing and rules. Pure code with no DOM, tested in Node |
 | `app/js/app.js`, `theme.js`, `version.js`, `build.js` | The interface, the theme set before the first paint, the version (set by `npm version`), and where this copy was built from (stamped by the publishing workflows) |
 | `bin/` | The `openspec-explorer` command and its local server |
-| `tools/` | Local servers, the version sync, the build stamp, icon rendering and `screenshots.cjs` (retakes `docs/screenshots/`) |
+| `tools/` | Local servers, the version sync, the build stamp, the changelog step of a release, icon rendering and `screenshots.cjs` (retakes `docs/screenshots/`) |
+| `CHANGELOG.md` | What each version changed; each GitHub release takes its text from it |
 | `test/unit/`, `test/bdd/`, `test/roundtrip.cjs` | Unit tests, browser scenarios, the round-trip check |
 | `examples/openspec/` | A made-up OpenSpec folder for trying the viewer and for the tests |
 | `docs/` | `DISTRIBUTION.md` (running and hosting), `RELEASING.md` (for maintainers) and the screenshots |

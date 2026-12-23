@@ -211,6 +211,7 @@ ul.tasks input[type=checkbox]:not(:disabled) { cursor: pointer; }
 .helpbox h2 { border: 0; margin: 14px 0 0; }
 .helpbox .appver { margin: 14px 0 0; text-align: right; }
 .helpbox .appdetail { margin: 2px 0 0; font-size: 12px; }
+.helpbox .applinks { margin: 6px 0 0; font-size: 12px; }
 .verkind { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--mod-ink); font-size: 12px; font-weight: 500; }
 .startver { margin-top: 4px; font-size: 12px; }
 .keys h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }

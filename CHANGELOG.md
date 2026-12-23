@@ -1,0 +1,33 @@
+# Changelog
+
+Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic versioning](https://semver.org/).
+
+## Unreleased
+
+### Added
+
+- The start screen and the help dialog say whether this copy is a release (`0.2.0`), a build between releases (`0.2.0+3 (abc1234)`, marked "not a release"), or local files (`0.2.0 (local files)`).
+- The help dialog links to the source code, the README, the changelog of this copy (at its release tag, or its commit between releases) and the issue tracker.
+- The start screen says that your files stay on this computer and that nothing is sent anywhere.
+- The Dashboard lists Markdown files that contain a carriage return on its own inside a line.
+- The requirement list beside a spec marks the last requirements when the page is scrolled to the bottom, and the one picked in the list. `j` and `k` go on from the picked requirement.
+
+### Fixed
+
+- A carriage return on its own inside a line counts as a line break, as in Markdown, both in the parser and on the page. A requirement title that holds one is no longer lost, and a task list shows every task it counts.
+- Scoped to a focus change, the All requirements count follows the specs that are shown, and the Specs section names the change's new specs, or says that the change names none.
+
+## 0.2.0 - 2026-12-23
+
+First public release.
+
+### Added
+
+- Pages: Overview, Focus, Dashboard, Pipeline, Timeline, Compare, Matrix, All requirements, and a page per spec and per change.
+- Several sources at once, one folder per git worktree, with a Branches page that flags possible overlap and compares any two sources.
+- Editing one requirement at a time, editing any file as text, and ticking tasks. A save is refused when the file changed on disk.
+- Archive readiness: a checklist on each change in progress.
+- Requirement IDs link to code: an optional code search link for each ID, and a read-only scan that lists the tests, code and docs that mention each ID.
+- Two agent instructions in Settings, with Copy buttons and a note on where each one is already found.
+- The `openspec-explorer` command (`npx openspec-explorer`), and an app that can be installed from the browser and works offline.
+- A strict content security policy: only the site's own scripts run.
