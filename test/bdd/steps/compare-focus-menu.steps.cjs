@@ -59,3 +59,23 @@ When("I click the scope hint's link", async function () {
 When("I show everything again", async function () {
   await this.page.locator("#tree [data-fmode='0']").click();
 });
+
+Then("the menu count of {string} matches the rows listed", async function (label) {
+  await this.eventually(async () => {
+    const n = Number(await this.page.locator(`#tree a[data-q="${label.toLowerCase()}"] .n`).innerText());
+    assert.equal(await this.page.locator("#rqbody tr[data-go]").count(), n);
+  });
+});
+const menuCount = async (page, label) => Number(await page.locator(`#tree a[data-q="${label.toLowerCase()}"] .n`).innerText());
+Then("the menu count of {string} matches the cards outside the archived lane", async function (label) {
+  await this.eventually(async () => assert.equal(await this.page.locator(".pipe .lane:not(.archived) .card.pc").count(), await menuCount(this.page, label)));
+});
+Then("the menu count of {string} matches the summary rows", async function (label) {
+  await this.eventually(async () => assert.equal(await this.page.locator("table.brsum tbody tr").count(), await menuCount(this.page, label)));
+});
+Then("the menu item {string} explains its count as {string}", async function (label, text) {
+  const title = await this.page.locator(`#tree a[data-q="${label.toLowerCase()}"]`).getAttribute("title");
+  assert.ok(title.includes(text), title);
+});
+When("I tick the requirement scope {string}", async function (k) { await this.page.locator(`[data-scope="${k}"]`).check(); });
+When("I untick the requirement scope {string}", async function (k) { await this.page.locator(`[data-scope="${k}"]`).uncheck(); });

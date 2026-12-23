@@ -13,7 +13,7 @@ Feature: Scoping the viewer to a change that adds only new specs
     And I focus on "add-export"
     And I scope the viewer to the focus
     Then the menu section "specs" counts "0"
-    And the menu count of "All requirements" is "0"
+    And the menu count of "All requirements" is "1"
     And I see the hint "Only new specs in add-export: export. They join the main specs when it is archived."
     And the menu does not list "links"
 

@@ -196,6 +196,16 @@ Feature: Several sources, one per branch
     Then the menu lists "Branches"
     And the branches page shows the source "spec/shell" with "1" changes only there
 
+  Scenario: The Branches count is the sources compared with the base, one per summary row
+    Given a repository folder "app" on branch "main" with the example specs
+    And a worktree folder "app-one" of "app" on branch "spec/one" with the example specs
+    And a worktree folder "app-two" of "app" on branch "spec/two" with the example specs
+    When I open the viewer and pick the folder
+    Then the menu count of "Branches" is "2"
+    And the menu item "Branches" explains its count as "sources compared with the base"
+    When I go to "/branches"
+    Then the menu count of "Branches" matches the summary rows
+
   Scenario: The same change written differently in two sources is flagged
     Given a repository folder "app" on branch "main" with the example specs
     And a worktree folder "app-one" of "app" on branch "spec/one" with the example specs

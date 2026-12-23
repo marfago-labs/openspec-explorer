@@ -409,7 +409,8 @@ function renderTree() {
   const t = $("tree");
   if (!idx) return;
   const cur = location.hash.slice(1) || "/";
-  const a = (url, label, n, ic, hint) => `<a data-go="${esc(url)}" data-q="${esc(label.toLowerCase())}" ${hint ? `title="${esc(label)} (${hint})"` : `title="${esc(label)}"`} class="${cur.split("?")[0] === url.split("?")[0] ? "active" : ""}">${icon(ic || "file")}<span class="lab">${esc(label)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
+  // what: says what the count is when the page shows more than it counts, as Pipeline does with its archived lane
+  const a = (url, label, n, ic, hint, what) => `<a data-go="${esc(url)}" data-q="${esc(label.toLowerCase())}" title="${esc(label)}${what ? `: ${esc(what)}` : ""}${hint ? ` (${hint})` : ""}" class="${cur.split("?")[0] === url.split("?")[0] ? "active" : ""}">${icon(ic || "file")}<span class="lab">${esc(label)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
   const sec = (key, ic, title, n, body, dflt = true) => `<details class="nsec" data-sec="${key}" ${(navState[key] ?? dflt) ? "open" : ""}><summary>${icon("chevron", "chev")}${icon(ic)}<span class="lab">${title}</span>${n != null ? `<span class="n">${n}</span>` : ""}</summary>${body}</details>`;
   const changes = [...idx.changes.values()];
   const active = changes.filter((c) => !c.archived), archived = changes.filter((c) => c.archived).reverse();
@@ -422,10 +423,10 @@ function renderTree() {
     `<div class="nviews">` +
     a("/", "Overview", null, "home", "g o") + a("/focus", "Focus", fc ? `${fc.tasks.done}/${fc.tasks.total}` : null, "focus", "g f") +
     (fc ? `<div class="fbox"><span class="fname">◎ ${esc(shortName(fc))}</span><button data-fmode="${fs ? 0 : 1}" class="mini ${fs ? "primary" : ""}">${fs ? "Scoped: show all" : "Scope to focus"}</button></div>` : "") +
-    a("/dashboard", "Dashboard", null, "dashboard", "g d") + a("/pipeline", "Pipeline", active.length, "pipeline", "g p") + a("/timeline", "Timeline", null, "timeline", "g t") +
+    a("/dashboard", "Dashboard", null, "dashboard", "g d") + a("/pipeline", "Pipeline", active.length, "pipeline", "g p", `${active.length} active change${active.length === 1 ? "" : "s"}, archived not counted`) + a("/timeline", "Timeline", null, "timeline", "g t") +
     a("/compare", "Compare", null, "compare", "g c") + a("/matrix", "Matrix", null, "matrix", "g m") +
-    (shownSources().length > 1 ? a("/branches", "Branches", shownSources().length, "branches", "g b") : "") +
-    a("/reqs", "All requirements", idx.reqs.filter((r) => r.scope === "current" && (!fs || fs.has(r.cap))).length, "list", "g r") + `</div>` +
+    (shownSources().length > 1 ? a("/branches", "Branches", shownSources().length - 1, "branches", "g b", "sources compared with the base, one row each") : "") +   // the base is not a row of its own
+    a("/reqs", "All requirements", idx.reqs.filter((r) => rq.scope[r.scope] && (!fs || fs.has(r.cap))).length, "list", "g r") + `</div>` +   // as many as the page lists before a search
     sec("specs", "file", "Specs", specList.length, specList.map((c) => a(fileUrl(c.path), c.name, count(c.name), "file")).join("") + newSpecsHint(fc, fs)) +
     sec("changes", "change", "Active changes", activeList.length, activeList.map((c) => a("/c/" + enc(c.name), c.name, `${c.tasks.done}/${c.tasks.total}`, c.tasks.total && c.tasks.done === c.tasks.total ? "done" : "change")).join("") || `<p class="hint">None.</p>`) +
     (fs ? "" : sec("archive", "archive", "Archive", archived.length, archived.map((c) => a("/c/" + enc(c.name), c.name, null, "archive")).join(""), false)) +
@@ -853,7 +854,9 @@ function viewPipeline() {
     ${specRows(c, false)}
     ${artifactStrip(c)}</a>`;
   const LIMIT = 8;
+  const nArch = all.filter((c) => c.archived).length, nAct = all.length - nArch;   // nAct is the menu's count
   setView(`<h1>Pipeline</h1>
+    <p class="meta pipecount">${nAct} active change${nAct === 1 ? "" : "s"}, ${nArch} archived.</p>
     <p class="meta">Each OpenSpec change moves from proposal to archive. Stage is worked out from the tasks: nothing ticked is Proposed, some is Implementing, all is Ready to archive.</p>
     <div class="pipe">${STAGES.map((st) => {
       const cs = byStage(st.id).reverse();
@@ -1311,7 +1314,7 @@ document.addEventListener("change", (e) => {
   if (e.target.dataset && e.target.dataset.task !== undefined) { toggleTask(e.target); return; }
   if (e.target.id === "fsel") { setFocus(e.target.value); return; }
   if (e.target.id === "rqcap") { rq.cap = e.target.value; renderReqTable(); }
-  if (e.target.dataset && e.target.dataset.scope) { rq.scope[e.target.dataset.scope] = e.target.checked; renderReqTable(); }
+  if (e.target.dataset && e.target.dataset.scope) { rq.scope[e.target.dataset.scope] = e.target.checked; renderReqTable(); renderTree(); }
 });
 
 // ---------- handy extras ----------

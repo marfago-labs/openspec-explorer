@@ -15,7 +15,8 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 ### Fixed
 
 - A carriage return on its own inside a line counts as a line break, as in Markdown, both in the parser and on the page. A requirement title that holds one is no longer lost, and a task list shows every task it counts.
-- Scoped to a focus change, the All requirements count follows the specs that are shown, and the Specs section names the change's new specs, or says that the change names none.
+- The All requirements count in the menu is the number of requirements the page lists: it follows the Current, In progress and Archived boxes and, scoped to a focus change, the specs that are shown, and the Specs section names the change's new specs, or says that the change names none.
+- The Branches count in the menu leaves out the base, so it matches the rows of the summary on the Branches page. The Pipeline count stays the number of active changes: the page now says how many are active and how many archived, and hovering the menu item says the same.
 
 ## 0.2.0 - 2026-12-23
 
