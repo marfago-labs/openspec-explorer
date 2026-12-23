@@ -7,6 +7,18 @@ Feature: Opening an OpenSpec folder
     When I open the viewer without picking a folder
     Then I see the hint "Open openspec folder"
 
+  Scenario: Before a folder is picked the viewer says the files stay on this computer
+    Given a browser window 320 pixels wide
+    When I open the viewer without picking a folder
+    Then I see "Your files stay on this computer"
+    And I see "sends nothing anywhere"
+
+  Scenario: The note gives way to the folder once it is open
+    Given the example folder
+    When I open the viewer and pick the folder
+    Then I see "2 capabilities"
+    And I do not see "Your files stay on this computer"
+
   Scenario: The overview summarises the folder
     Given the example folder
     When I open the viewer and pick the folder
