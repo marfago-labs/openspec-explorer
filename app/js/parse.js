@@ -4,6 +4,10 @@
   const REQ_RE = /^### Requirement:\s*(.*?)\s*$/;
   const SCN_RE = /^#### Scenario:\s*(.*?)\s*$/;
   const HEAD_RE = /^#{1,3}\s/;
+  // Line breaks as Markdown reads them: CRLF, LF, or a CR on its own. A lone CR left inside a line by an editor would
+  // otherwise hide the rest of it from every pattern here, and a requirement title holding one would vanish.
+  const EOL_RE = /\r\n|\r|\n/;
+  const hasStrayCR = (text) => /\r(?!\n)/.test(String(text || ""));
   const STEP_RE = /^- \*\*(GIVEN|WHEN|THEN|AND)\*\*\s*(.*)$/;
   const SHOWN_RE = /^(GIVEN|WHEN|THEN|AND)\s+(.*)$/;
 
@@ -39,8 +43,8 @@
   const storeStep = (text) => { const m = text.match(SHOWN_RE); return m ? `- **${m[1]}** ${m[2]}` : text; };
 
   function parseSpec(text) {
-    const eol = text.includes("\r\n") ? "\r\n" : "\n";
-    const lines = text.split(/\r?\n/);
+    const eol = text.includes("\r\n") ? "\r\n" : text.includes("\n") || !text.includes("\r") ? "\n" : "\r";
+    const lines = text.split(EOL_RE);
     let title = "", kind = null, inPurpose = false, inFence = false;
     const purpose = [], starts = [];
     lines.forEach((l, i) => {
@@ -106,12 +110,12 @@
       return text.replace(/\s+$/, "") + p.eol + p.eol + serializeReq(req).join(p.eol) + p.eol;
     }
     const { start, end } = p.reqs[i];
-    p.lines.splice(start, end - start, ...serializeReq(req));
+    p.lines.splice(start, end - start, ...serializeReq(req));   // a lone CR elsewhere in the file is written back as the file's line ending
     return p.lines.join(p.eol);
   }
 
   function section(text, name) {
-    const lines = text.split(/\r?\n/), out = [];
+    const lines = text.split(EOL_RE), out = [];
     let on = false;
     for (const l of lines) {
       if (/^## /.test(l)) { on = l.slice(3).trim().toLowerCase() === name.toLowerCase(); continue; }
@@ -125,7 +129,7 @@
   function parseTasks(text) {
     const groups = [];
     let g = null, done = 0, total = 0;
-    for (const l of (text || "").split(/\r?\n/)) {
+    for (const l of (text || "").split(EOL_RE)) {
       let m;
       if ((m = l.match(/^## (.*)/))) { g = { title: m[1], items: [] }; groups.push(g); }
       else if ((m = l.match(/^[ \t]*- \[( |x|X)\](?:[ \t]+(.*))?$/))) {
@@ -143,7 +147,7 @@
   function capabilities(proposal) {
     const declared = [], later = [];
     let kind = "", inLater = false;
-    for (const l of section(proposal, "Capabilities").split(/\r?\n/)) {
+    for (const l of section(proposal, "Capabilities").split(EOL_RE)) {
       let m;
       if ((m = l.match(/^### (New|Modified) Capabilities/i))) { kind = m[1].toLowerCase(); inLater = false; continue; }
       if (laterRe && laterRe.test(l)) { inLater = true; continue; }
@@ -156,7 +160,7 @@
 
   // files: Map path -> { text }. Paths are relative to the openspec folder.
   function buildIndex(files) {
-    const caps = new Map(), changes = new Map(), reqs = [], other = [];
+    const caps = new Map(), changes = new Map(), reqs = [], other = [], strayCR = [];
     const change = (name, archived) => {
       if (!changes.has(name)) changes.set(name, { name, archived, files: [], deltas: [], proposal: "", design: "", tasksText: "", created: "" });
       return changes.get(name);
@@ -168,6 +172,7 @@
     };
     for (const [path, f] of [...files].sort((a, b) => a[0].localeCompare(b[0]))) {
       const parts = path.split("/");
+      if (/\.md$/.test(path) && hasStrayCR(f.text)) strayCR.push(path);
       if (parts[0] === "specs" && parts.length === 3 && parts[2] === "spec.md") {
         const p = addReqs(path, f.text, { cap: parts[1], scope: "current" });
         caps.set(parts[1], { name: parts[1], path, title: p.title, purpose: p.purpose });
@@ -209,9 +214,9 @@
       byTitle.set(k, [...(byTitle.get(k) || []), r]);
     }
     for (const r of reqs) r.touchedBy = r.scope === "current" ? byTitle.get(r.cap + "|" + r.title) || [] : [];
-    return { caps, changes, reqs, other };
+    return { caps, changes, reqs, other, strayCR };
   }
 
-  const api = { splitId, parseSpec, serializeReq, spliceReq, newReqIndex, showStep, storeStep, section, firstPara, parseTasks, capabilities, buildIndex, configure, DEFAULTS };
+  const api = { EOL_RE, hasStrayCR, splitId, parseSpec, serializeReq, spliceReq, newReqIndex, showStep, storeStep, section, firstPara, parseTasks, capabilities, buildIndex, configure, DEFAULTS };
   if (typeof module !== "undefined") module.exports = api; else root.SpecParse = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -42,3 +42,20 @@ When("I open the navigation drawer", async function () { await this.page.click("
 Then("the navigation drawer is {word}", async function (state) {
   await this.eventually(async () => assert.equal(await this.page.evaluate(() => document.body.classList.contains("navopen")), state === "open"));
 });
+
+// ----- counts and hints when the viewer is scoped to the focus
+Then("the menu count of {string} is {string}", async function (label, n) {
+  await this.eventually(async () => assert.equal(await this.page.locator(`#tree a[data-q="${label.toLowerCase()}"] .n`).innerText(), n));
+});
+Then("the menu section {string} counts {string}", async function (sec, n) {
+  await this.eventually(async () => assert.equal(await this.page.locator(`#tree details[data-sec="${sec}"] > summary .n`).innerText(), n));
+});
+Then("the menu has no scope hint", async function () {
+  assert.equal(await this.page.locator("#tree .scopehint").count(), 0);
+});
+When("I click the scope hint's link", async function () {
+  await this.page.locator("#tree .scopehint a").click();
+});
+When("I show everything again", async function () {
+  await this.page.locator("#tree [data-fmode='0']").click();
+});

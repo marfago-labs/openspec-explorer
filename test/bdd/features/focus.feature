@@ -28,6 +28,30 @@ Feature: Focus on the change I am working on
     Then the menu lists "links"
     And the menu does not list "accounts"
 
+  Scenario: Scoped, the requirement count follows the specs that are shown
+    Then the menu count of "All requirements" is "9"
+    When I go to "/focus"
+    And I focus on "add-analytics"
+    And I scope the viewer to the focus
+    Then the menu count of "All requirements" is "5"
+    And the menu section "specs" counts "1"
+    When I show everything again
+    Then the menu count of "All requirements" is "9"
+    And the menu section "specs" counts "2"
+
+  Scenario: Scoped, a new spec of the change is named under Specs
+    When I go to "/focus"
+    And I focus on "add-analytics"
+    And I scope the viewer to the focus
+    Then I see the hint "Also new specs in add-analytics: analytics. They join the main specs when it is archived."
+    When I click the scope hint's link
+    Then the focus page is about "add-analytics"
+
+  Scenario: Without scope there is no hint
+    When I go to "/focus"
+    And I focus on "add-analytics"
+    Then the menu has no scope hint
+
   Scenario: The overlap tab names the change that shares requirements
     When I go to "/focus"
     And I focus on "add-analytics"

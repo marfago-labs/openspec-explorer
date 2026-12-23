@@ -352,7 +352,7 @@ function mdHtml(md) {
   const out = [];
   let inList = false, inCode = false;
   const close = () => { if (inList) { out.push("</ul>"); inList = false; } };
-  for (const line of md.split(/\r?\n/)) {
+  for (const line of md.split(P.EOL_RE)) {   // the same line breaks as the parser, so the page and the counts agree
     if (line.startsWith("```")) { close(); out.push(inCode ? "</pre>" : "<pre>"); inCode = !inCode; continue; }
     if (inCode) { out.push(esc(line) + "\n"); continue; }
     let m;
@@ -396,6 +396,15 @@ function openRef(ref) {
   go("/reqs");
 }
 
+// With the viewer scoped to the focus: the specs the change adds that are not main specs yet, so an empty or short list is explained
+function newSpecsHint(fc, fs) {
+  if (!fs) return "";
+  const fresh = [...fs].filter((n) => !idx.caps.has(n));
+  if (!fs.size) return `<p class="hint scopehint">${esc(shortName(fc))} names no specs.</p>`;
+  if (!fresh.length) return "";
+  const list = fresh.map((n) => `<code>${esc(n)}</code>`).join(", ");
+  return `<p class="hint scopehint">${fresh.length === fs.size ? "Only new specs" : "Also new specs"} in <a data-go="/c/${enc(fc.name)}">${esc(shortName(fc))}</a>: ${list}. They join the main specs when it is archived.</p>`;
+}
 function renderTree() {
   const t = $("tree");
   if (!idx) return;
@@ -416,8 +425,8 @@ function renderTree() {
     a("/dashboard", "Dashboard", null, "dashboard", "g d") + a("/pipeline", "Pipeline", active.length, "pipeline", "g p") + a("/timeline", "Timeline", null, "timeline", "g t") +
     a("/compare", "Compare", null, "compare", "g c") + a("/matrix", "Matrix", null, "matrix", "g m") +
     (shownSources().length > 1 ? a("/branches", "Branches", shownSources().length, "branches", "g b") : "") +
-    a("/reqs", "All requirements", idx.reqs.filter((r) => r.scope === "current").length, "list", "g r") + `</div>` +
-    sec("specs", "file", "Specs", specList.length, specList.map((c) => a(fileUrl(c.path), c.name, count(c.name), "file")).join("")) +
+    a("/reqs", "All requirements", idx.reqs.filter((r) => r.scope === "current" && (!fs || fs.has(r.cap))).length, "list", "g r") + `</div>` +
+    sec("specs", "file", "Specs", specList.length, specList.map((c) => a(fileUrl(c.path), c.name, count(c.name), "file")).join("") + newSpecsHint(fc, fs)) +
     sec("changes", "change", "Active changes", activeList.length, activeList.map((c) => a("/c/" + enc(c.name), c.name, `${c.tasks.done}/${c.tasks.total}`, c.tasks.total && c.tasks.done === c.tasks.total ? "done" : "change")).join("") || `<p class="hint">None.</p>`) +
     (fs ? "" : sec("archive", "archive", "Archive", archived.length, archived.map((c) => a("/c/" + enc(c.name), c.name, null, "archive")).join(""), false)) +
     (idx.other.length && !fs ? sec("other", "gear", "Other", idx.other.length, idx.other.map((p) => a(fileUrl(p), p, null, "gear")).join("")) : "") +
@@ -1261,7 +1270,7 @@ document.addEventListener("click", (e) => {
   const fp = t.closest("[data-fpin]"); if (fp) { setFocus(focusChange() && focusChange().name === fp.dataset.fpin ? "none" : fp.dataset.fpin); return; }
   const fk = t.closest("[data-fpick]"); if (fk) { setFocus(fk.dataset.fpick); return; }
   const ref = t.closest("[data-ref]"); if (ref) { e.preventDefault(); return openRef(ref.dataset.ref); }
-  const jump = t.closest("[data-jump]"); if (jump) { const el = $(jump.dataset.jump); if (el) { el.scrollIntoView({ block: "start" }); } return; }
+  const jump = t.closest("[data-jump]"); if (jump) { const el = $(jump.dataset.jump); if (el) { el.scrollIntoView({ block: "start" }); const i = [...document.querySelectorAll(".toc a")].indexOf(jump); kb.cur = i; spyPin(i); } return; }   // j and k go on from the picked one
   const us = t.closest("[data-src]"); if (us && us.dataset.go) { useSource(us.dataset.src); return go(us.dataset.go); }
   const g = t.closest("[data-go]"); if (g && !t.closest("button, input, select")) return go(g.dataset.go);
   const pr = t.closest("[data-print]"); if (pr) return printSheet($("content").dataset.path, pr.dataset.print);
@@ -1319,17 +1328,28 @@ function mentionedIn(r) {
   return `<div class="refby">Mentioned in ${shown.map((o) => `<a data-go="${esc(fileUrl(o.path, o.index))}" title="${esc(o.ids.join(" ") + " " + o.name)}">${esc((o.ids.length ? o.ids.join(" ") + " · " : "") + trunc(o.name, 30))}</a>`).join("")}${hits.length > 8 ? ` +${hits.length - 8} more` : ""}</div>`;
 }
 
+// The requirement list beside a spec marks the requirement being read: the last one whose top has passed a line near
+// the top of the page. The last ones on a page can never reach that line, so at the very bottom the last one counts,
+// and a requirement picked in the list stays marked until the user scrolls by hand.
+const spy = { pinned: -1 };
 function spyInit() {
   const main = $("main");
+  spy.pinned = -1;
   const update = () => {
-    const top = main.getBoundingClientRect().top + 90;
-    let cur = 0;
-    document.querySelectorAll(".req").forEach((el, i) => { if (el.getBoundingClientRect().top <= top) cur = i; });
+    const els = [...document.querySelectorAll("#reqlist .req")];
+    const atBottom = main.scrollHeight - main.scrollTop - main.clientHeight < 2 && main.scrollTop > 0;
+    const cur = spy.pinned >= 0 ? spy.pinned : L.spyCurrent(els.map((el) => el.getBoundingClientRect().top), main.getBoundingClientRect().top + 90, atBottom);
     document.querySelectorAll(".toc a").forEach((a, i) => a.classList.toggle("cur", i === cur));
   };
+  const unpin = () => { if (spy.pinned >= 0) { spy.pinned = -1; requestAnimationFrame(update); } };
   main.onscroll = () => requestAnimationFrame(update);
+  main.onwheel = main.ontouchmove = main.onpointerdown = unpin;
+  spy.unpin = unpin;
+  spy.update = update;
   update();
 }
+function spyPin(i) { spy.pinned = i; if (spy.update) spy.update(); }
+window.addEventListener("keydown", () => { if (spy.unpin) spy.unpin(); }, true);   // keys scroll too (j, k, Page Down)
 
 async function toggleTask(box) {
   const path = box.closest("ul").dataset.path, n = +box.dataset.task;
@@ -1423,14 +1443,15 @@ function moveReq(d) {
   const els = reqEls();
   if (!els.length) return;
   if (kb.cur < 0) {
-    const spy = Math.max(0, [...document.querySelectorAll(".toc a")].findIndex((a) => a.classList.contains("cur")));
-    const belowTop = els[spy].getBoundingClientRect().top > $("main").getBoundingClientRect().top + 120;
-    kb.cur = d > 0 && belowTop ? spy : spy + d;
+    const spyAt = Math.max(0, [...document.querySelectorAll(".toc a")].findIndex((a) => a.classList.contains("cur")));
+    const belowTop = els[spyAt].getBoundingClientRect().top > $("main").getBoundingClientRect().top + 120;
+    kb.cur = d > 0 && belowTop ? spyAt : spyAt + d;
   } else kb.cur += d;
   kb.cur = Math.min(Math.max(kb.cur, 0), els.length - 1);
   els.forEach((el) => el.classList.remove("kbsel"));
   els[kb.cur].classList.add("kbsel");
   els[kb.cur].scrollIntoView({ block: "start" });
+  spyPin(kb.cur);   // the last ones cannot scroll to the top, so the mark follows the choice, not the page
 }
 
 function moveRow(d) {
@@ -1640,7 +1661,14 @@ window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "s" && !$("editor").hidden) { e.preventDefault(); saveRaw(); }
 });
 
-$("appver").textContent = typeof APP_VERSION === "string" ? APP_VERSION : "";
+// The version, and whether this copy is a release: a hosted copy built between releases must not pass for one
+const ver = L.versionInfo(typeof APP_VERSION === "string" ? APP_VERSION : "", typeof APP_BUILD === "object" ? APP_BUILD : null);
+$("appver").textContent = ver.label;
+$("appkind").hidden = ver.kind !== "preview";   // the label of a local copy already says "local files"
+$("appkind").textContent = "not a release";
+$("appdetail").textContent = ver.detail;
+$("startver").textContent = `OpenSpec Explorer ${ver.label}` + (ver.kind === "preview" ? ", not a release" : "");
+$("startver").title = ver.detail;
 // Offline copy and "Install app" (sw.js). Network first, so a reload always shows the newest files when online.
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("sw.js").catch(() => { /* the viewer works without it */ });

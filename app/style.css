@@ -77,6 +77,9 @@ header button .ic { vertical-align: -3px; }
 header button { display: inline-flex; align-items: center; gap: 7px; }
 header .lbl-s { display: none; }
 #tree .hint { padding: 0 10px; }
+#tree .scopehint { margin: 4px 0 6px; font-size: 12px; line-height: 1.45; }
+#tree .scopehint a, #tree .scopehint a:hover { display: inline; padding: 0; color: var(--accent); background: none; border-radius: 0; }
+#tree .scopehint code { font-size: 11px; }
 main { scroll-behavior: smooth; flex: 1; overflow: auto; padding: 0 32px 70px; background: var(--bg); }
 #content > * { animation: rise .25s ease both; }
 @keyframes rise { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
@@ -207,6 +210,9 @@ ul.tasks input[type=checkbox]:not(:disabled) { cursor: pointer; }
 .helpbox { padding: 4px 22px 16px; max-height: 80vh; overflow: auto; }
 .helpbox h2 { border: 0; margin: 14px 0 0; }
 .helpbox .appver { margin: 14px 0 0; text-align: right; }
+.helpbox .appdetail { margin: 2px 0 0; font-size: 12px; }
+.verkind { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--mod-ink); font-size: 12px; font-weight: 500; }
+.startver { margin-top: 4px; font-size: 12px; }
 .keys h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
 .keys p { margin: 3px 0; font-size: 14px; }
 #helpbtn { width: 34px; padding: 4px 0; justify-content: center; }

@@ -1,0 +1,101 @@
+// The version the page shows, and whether it says that a copy is not a release.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const L = require("../../app/js/logic.js");
+
+const root = path.join(__dirname, "..", "..");
+const stamp = () => import(require("node:url").pathToFileURL(path.join(root, "tools", "stamp-build.mjs")).href);
+
+test("versionInfo: a copy run from local files says so", () => {
+  const v = L.versionInfo("0.2.0", null);
+  assert.deepEqual([v.release, v.kind, v.label], [false, "local", "0.2.0 (local files)"]);
+  assert.match(v.detail, /run from local files.*changes made after that release/);
+});
+test("versionInfo: a build exactly at the tag of its own version is a release", () => {
+  const v = L.versionInfo("0.2.0", { tag: "v0.2.0", ahead: 0, commit: "abc1234", date: "2026-12-23" });
+  assert.deepEqual([v.release, v.kind, v.label], [true, "release", "0.2.0"]);
+  assert.equal(v.detail, "Release 0.2.0, built on 2026-12-23 from commit abc1234.");
+});
+test("versionInfo: commits after a tag are not a release, and say how far and from which commit", () => {
+  const v = L.versionInfo("0.2.0", { tag: "v0.2.0", ahead: 3, commit: "abc1234", date: "2026-12-23" });
+  assert.deepEqual([v.release, v.kind, v.label], [false, "preview", "0.2.0+3 (abc1234)"]);
+  assert.equal(v.detail, "Not a release: 3 commits after 0.2.0, built on 2026-12-23 from commit abc1234.");
+  assert.match(L.versionInfo("0.2.0", { tag: "v0.2.0", ahead: 1, commit: "abc1234" }).detail, /1 commit after 0\.2\.0,/);
+});
+test("versionInfo: uncommitted changes, a tag that is not the page's version, or no tag at all are not a release", () => {
+  const dirty = L.versionInfo("0.2.0", { tag: "v0.2.0", ahead: 0, commit: "abc1234", date: "2026-12-23", dirty: true });
+  assert.equal(dirty.release, false);
+  assert.match(dirty.detail, /changes that were not committed/);
+  const other = L.versionInfo("0.2.0", { tag: "v0.3.0", ahead: 0, commit: "abc1234" });
+  assert.equal(other.release, false);
+  assert.match(other.detail, /tag v0\.3\.0, but the page says 0\.2\.0/);
+  const none = L.versionInfo("0.2.0", { tag: null, ahead: null, commit: "abc1234", date: "2026-12-23" });
+  assert.deepEqual([none.release, none.label], [false, "0.2.0 (abc1234)"]);
+  assert.equal(none.detail, "Not a release: built on 2026-12-23 from commit abc1234.");
+  assert.equal(L.versionInfo("", { tag: null, ahead: null }).label, "? (unknown)");
+});
+
+test("parseDescribe: tag, commits since, short commit; anything else is not understood", async () => {
+  const { parseDescribe, buildLine } = await stamp();
+  assert.deepEqual(parseDescribe("v0.2.0-3-gabc1234def\n"), { tag: "v0.2.0", ahead: 3, commit: "abc1234" });
+  assert.deepEqual(parseDescribe("v1.0.0-rc.1-0-g1234567"), { tag: "v1.0.0-rc.1", ahead: 0, commit: "1234567" });
+  for (const bad of ["", "abc1234", "v0.2.0", "release-1-gabc1234", "v0.2.0-x-gabc1234"]) assert.equal(parseDescribe(bad), null, bad);
+  assert.equal(buildLine({ tag: "v0.2.0", ahead: 0 }), 'const APP_BUILD = {"tag":"v0.2.0","ahead":0};\n');
+});
+test("app/js/build.js is committed unstamped: only the workflows stamp it", () => {
+  const t = fs.readFileSync(path.join(root, "app", "js", "build.js"), "utf8");
+  assert.match(t, /^const APP_BUILD = null;$/m, "a stamped build.js must not be committed");
+});
+test("the page and the service worker load build.js after version.js", () => {
+  const html = fs.readFileSync(path.join(root, "app", "index.html"), "utf8");
+  assert.ok(html.indexOf('src="js/version.js"') < html.indexOf('src="js/build.js"') && html.indexOf('src="js/build.js"') < html.indexOf('src="js/app.js"'));
+  assert.match(fs.readFileSync(path.join(root, "app", "sw.js"), "utf8"), /importScripts\("js\/version\.js", "js\/build\.js"\)/);
+});
+test("the hosted copy and the release stamp the build after a full checkout, before they publish", () => {
+  for (const [f, before] of [["pages.yml", "actions/upload-pages-artifact"], ["release.yml", "npm stage publish"]]) {
+    const y = fs.readFileSync(path.join(root, ".github", "workflows", f), "utf8").replace(/\r\n/g, "\n");
+    const job = f === "pages.yml" ? y.slice(y.indexOf("  deploy:")) : y;
+    assert.match(job, /actions\/checkout@v\d+\n\s+with:\n\s+fetch-depth: 0/, `${f}: the tags are needed`);
+    const at = job.indexOf("node tools/stamp-build.mjs");
+    assert.ok(at > 0 && at < job.indexOf(before), `${f}: stamp before ${before}`);
+  }
+});
+
+// The real script in a throw-away repository: release, commits after it, uncommitted changes, no tag
+test("stamp-build.mjs writes what git says about the commit", { skip: !hasGit() }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stamp-"));
+  try {
+    fs.mkdirSync(path.join(dir, "tools")); fs.mkdirSync(path.join(dir, "app", "js"), { recursive: true });
+    fs.copyFileSync(path.join(root, "tools", "stamp-build.mjs"), path.join(dir, "tools", "stamp-build.mjs"));
+    fs.copyFileSync(path.join(root, "app", "js", "build.js"), path.join(dir, "app", "js", "build.js"));
+    const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: "pipe", encoding: "utf8" });
+    git("init", "-q"); git("config", "user.email", "t@example.com"); git("config", "user.name", "t"); git("config", "core.autocrlf", "false");
+    git("add", "."); git("commit", "-qm", "one");
+    const run = () => {
+      execFileSync(process.execPath, [path.join(dir, "tools", "stamp-build.mjs")], { cwd: dir, stdio: "pipe" });
+      const line = fs.readFileSync(path.join(dir, "app", "js", "build.js"), "utf8").match(/^const APP_BUILD = (.*);$/m)[1];
+      git("checkout", "--", "app/js/build.js");
+      return JSON.parse(line);
+    };
+    const head = () => git("rev-parse", "--short=7", "HEAD").trim();
+    let b = run();
+    assert.deepEqual([b.tag, b.ahead, b.commit], [null, null, head()], "no tag yet");
+    git("tag", "v0.2.0");
+    b = run();
+    assert.deepEqual([b.tag, b.ahead, b.commit, b.dirty], ["v0.2.0", 0, head(), undefined]);
+    assert.match(b.date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(L.versionInfo("0.2.0", b).release, true);
+    fs.writeFileSync(path.join(dir, "tools", "x.txt"), "x"); git("add", "."); git("commit", "-qm", "two");
+    b = run();
+    assert.deepEqual([b.tag, b.ahead, b.commit], ["v0.2.0", 1, head()]);
+    assert.equal(L.versionInfo("0.2.0", b).release, false);
+    fs.writeFileSync(path.join(dir, "tools", "x.txt"), "changed");
+    b = run();
+    assert.equal(b.dirty, true, "uncommitted changes are named");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+function hasGit() { try { execFileSync("git", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } }

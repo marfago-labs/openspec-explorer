@@ -103,3 +103,13 @@ test("SC-11 findings: a scan result without byId adds no check", () => {
   assert.equal(find(D.findings(idx, { scan: {} }), "no-test"), undefined);
   assert.equal(find(D.findings(idx, { scan: null }), "no-test"), undefined);
 });
+
+test("findings: files with a lone CR are a warning that names each file and opens it", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 One")]).replace("AB-1 One", "AB-1 One\r (row 1)") });
+  const c = find(D.findings(idx), "stray-cr");
+  assert.equal(c.level, "warning");
+  assert.deepEqual(labels(c), ["specs/s/spec.md"]);
+  assert.equal(c.items[0].url, "/f/specs%2Fs%2Fspec.md");
+  assert.deepEqual(find(D.findings(index({ "specs/s/spec.md": spec("s", [req("AB-1 One")]) })), "stray-cr").items, []);
+  assert.deepEqual(find(D.findings({ ...idx, strayCR: undefined }), "stray-cr").items, [], "an index without the list has no items");
+});

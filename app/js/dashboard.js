@@ -22,6 +22,9 @@
         help: "The project writes each rule with SHALL.", items: lv.filter((r) => !/\b(SHALL|MUST)\b/.test(r.body)).map((r) => req(r)) },
       { id: "dup", level: "warning", title: "Duplicate requirement titles in one capability",
         help: "Two requirements with the same title are ambiguous.", items: dups.map((r) => req(r)) },
+      { id: "stray-cr", level: "warning", title: "Files with a carriage return inside a line",
+        help: "A CR that is not followed by a line feed, often left by an editor. It counts as a line break here and in Markdown, so it can cut a requirement title in two. Save the file with one kind of line ending.",
+        items: (idx.strayCR || []).map((p) => ({ label: p, where: "", url: `/f/${encodeURIComponent(p)}` })) },
       ...(cfg.untraced === false ? [] : [{ id: "untraced", level: "info", title: "Current requirements no change in this folder explains",
         help: "They may predate the changes kept here.", items: cur.filter((r) => !r.touchedBy.length).map((r) => req(r)) }]),
     ];

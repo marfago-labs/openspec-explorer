@@ -127,6 +127,33 @@
       : g.found.length ? { state: "found", text: `Found in ${joinNames(g.found, "and")}.` }
       : { state: "missing", text: `Not found in ${joinNames(g.names, "or")}.` });
   }
-  const api = { AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  // The requirement to mark in the list beside a spec. tops: each requirement's top on screen; line: the reading line.
+  // The last ones can never reach the line, so at the very bottom of the page the last one counts.
+  function spyCurrent(tops, line, atBottom) {
+    if (!tops.length) return -1;
+    if (atBottom) return tops.length - 1;
+    let cur = 0;
+    tops.forEach((t, i) => { if (t <= line) cur = i; });
+    return cur;
+  }
+  // What the page says about its own version. version: APP_VERSION; build: APP_BUILD (null for a copy run from local files).
+  // A release is a build made exactly at the tag of its own version, with no uncommitted changes. Anything else says so.
+  function versionInfo(version, build) {
+    const v = String(version || "?");
+    if (!build) return { release: false, kind: "local", label: `${v} (local files)`,
+      detail: `Version ${v}, run from local files. They may hold changes made after that release.` };
+    const at = build.commit ? ` from commit ${build.commit}` : "", on = build.date ? ` on ${build.date}` : "";
+    const dirty = build.dirty ? " It also holds changes that were not committed." : "";
+    if (build.tag === "v" + v && build.ahead === 0 && !build.dirty) return { release: true, kind: "release", label: v, detail: `Release ${v}, built${on}${at}.` };
+    if (build.tag && build.ahead > 0) {
+      const base = build.tag.replace(/^v/, "");
+      return { release: false, kind: "preview", label: `${base}+${build.ahead} (${build.commit})`,
+        detail: `Not a release: ${build.ahead} commit${build.ahead === 1 ? "" : "s"} after ${base}, built${on}${at}.${dirty}` };
+    }
+    if (build.tag && build.tag !== "v" + v) return { release: false, kind: "preview", label: `${v} (${build.commit})`,
+      detail: `Not a release: built at tag ${build.tag}, but the page says ${v}${on}${at}.${dirty}` };
+    return { release: false, kind: "preview", label: `${v} (${build.commit || "unknown"})`, detail: `Not a release: built${on}${at}.${dirty}` };
+  }
+  const api = { versionInfo, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

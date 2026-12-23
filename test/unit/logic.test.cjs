@@ -351,3 +351,11 @@ test("RL-08 ruleFoundIn tells the two lines apart", () => {
   assert.equal(L.ruleFoundIn(L.AGENT_RULE, L.ID_RULE), false);
   assert.ok(L.ruleFoundIn("rules:\n  specs:\n    - " + L.ID_RULE, L.ID_RULE));
 });
+test("spyCurrent: the last requirement whose top passed the line; at the very bottom, the last one", () => {
+  assert.equal(L.spyCurrent([], 90, false), -1);
+  assert.equal(L.spyCurrent([100, 400, 700], 90, false), 0, "none passed yet: the first");
+  assert.equal(L.spyCurrent([-300, 50, 400], 90, false), 1);
+  assert.equal(L.spyCurrent([-900, -500, 90], 90, false), 2, "on the line counts");
+  assert.equal(L.spyCurrent([-900, 60, 300, 500], 90, true), 3, "at the bottom the last ones cannot reach the line");
+  assert.equal(L.spyCurrent([100], 90, true), 0);
+});

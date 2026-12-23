@@ -3,13 +3,13 @@
 // and development with `npm start` is never served stale files); the cache is only the offline fallback.
 // It never touches the user's folder; that is read through the folder picker, not fetched.
 "use strict";
-importScripts("js/version.js");
+importScripts("js/version.js", "js/build.js");
 
-const CACHE = `openspec-explorer-${APP_VERSION}`;
+const CACHE = `openspec-explorer-${APP_VERSION}${APP_BUILD && APP_BUILD.commit ? "-" + APP_BUILD.commit : ""}`;   // a new build gets its own cache
 // Every file of the app. test/unit/pwa.test.cjs fails if a file in app/ is missing here.
 const FILES = [
   "./", "index.html", "style.css", "manifest.webmanifest",
-  "js/version.js", "js/theme.js", "js/parse.js", "js/sources.js", "js/branches.js", "js/scan.js", "js/logic.js", "js/dashboard.js", "js/app.js",
+  "js/version.js", "js/build.js", "js/theme.js", "js/parse.js", "js/sources.js", "js/branches.js", "js/scan.js", "js/logic.js", "js/dashboard.js", "js/app.js",
   "icons/icon.svg", "icons/icon-maskable.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
 ];
 

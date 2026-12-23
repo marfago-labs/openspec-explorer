@@ -152,6 +152,7 @@ When a requirement has an ID, write that exact ID (for example LNK-03) in each t
 - OpenSpec does not store stages and states such as "drafting". The viewer works them out from tasks and files.
 - Timeline dates come from `created:` in `.openspec.yaml` and from archived folder names.
 - Requirements are matched by spec and title, so a renamed requirement looks like one removed and one added.
+- A carriage return on its own inside a line counts as a line break, as in Markdown, so it can cut a requirement title in two. The Dashboard lists the files that have one, and saving an edit writes it back as the file's own line ending.
 
 ## Development
 
@@ -177,9 +178,9 @@ CI (`.github/workflows/`):
 |---|---|
 | `app/` | The whole viewer, served as is. `index.html`, `style.css`, `manifest.webmanifest`, `sw.js`, `icons/` |
 | `app/js/parse.js`, `logic.js`, `branches.js`, `scan.js`, `sources.js`, `dashboard.js` | Parsing and rules. Pure code with no DOM, tested in Node |
-| `app/js/app.js`, `theme.js`, `version.js` | The interface, the theme set before the first paint, and the version (set by `npm version`) |
+| `app/js/app.js`, `theme.js`, `version.js`, `build.js` | The interface, the theme set before the first paint, the version (set by `npm version`), and where this copy was built from (stamped by the publishing workflows) |
 | `bin/` | The `openspec-explorer` command and its local server |
-| `tools/` | Local servers, the version sync, icon rendering and `screenshots.cjs` (retakes `docs/screenshots/`) |
+| `tools/` | Local servers, the version sync, the build stamp, icon rendering and `screenshots.cjs` (retakes `docs/screenshots/`) |
 | `test/unit/`, `test/bdd/`, `test/roundtrip.cjs` | Unit tests, browser scenarios, the round-trip check |
 | `examples/openspec/` | A made-up OpenSpec folder for trying the viewer and for the tests |
 | `docs/` | `DISTRIBUTION.md` (running and hosting), `RELEASING.md` (for maintainers) and the screenshots |
@@ -188,7 +189,7 @@ CI (`.github/workflows/`):
 
 Open an issue at <https://github.com/marfago-labs/openspec-explorer/issues> and include:
 
-- the version, shown in the help dialog (`?`);
+- the version, shown in the help dialog (`?`) and on the start screen, as it is written there (a copy built between releases says "not a release" and names its commit);
 - your browser and its version;
 - the steps you took, what you expected, and what happened;
 - if you can, a small OpenSpec folder that shows the problem, with nothing private in it.

@@ -39,7 +39,7 @@ Then("the page heading is {string}", async function (h) {
 Then("I see {string}", async function (t) { await this.expectContent(t); });
 Then("I do not see {string}", async function (t) { await this.expectNoContent(t); });
 Then("I see the hint {string}", async function (t) {
-  await this.eventually(async () => assert.ok((await this.page.locator("#tree").innerText()).includes(t)));
+  await this.eventually(async () => { const got = await this.page.locator("#tree").innerText(); assert.ok(got.includes(t), got.slice(0, 900)); });
 });
 Then("the menu lists {string}", async function (name) {
   await this.eventually(async () => assert.ok(await this.page.locator(`#tree a[data-q="${name.toLowerCase()}"]:visible`).count(), `${name} is not in the menu`));

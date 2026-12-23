@@ -12,7 +12,9 @@ npm versions are *staged*, not published directly. The release workflow uploads 
 A version tag (`v*`) starts two workflows:
 
 - `release.yml` checks that the tag matches `package.json`, runs `npm test`, shows the package contents, stages the version on npm, and creates a GitHub release with generated notes. npm adds provenance when the repository is public.
-- `pages.yml` runs `npm test`, then publishes `app/` to GitHub Pages.
+- `pages.yml` runs `npm test`, then publishes `app/` to GitHub Pages. It also runs by hand from the Actions tab, from any commit.
+
+Both stamp `app/js/build.js` (`tools/stamp-build.mjs`, from `git describe`) before they publish, so the page knows where it was built from. Only a build made exactly at the tag of its own version, with nothing uncommitted, shows as a release ("0.2.0"). A hosted copy published by hand between releases shows as "0.2.0+3 (abc1234)" with a "not a release" mark, and a copy run from local files as "0.2.0 (local files)". The committed `build.js` stays unstamped; a unit test checks that.
 
 ## Making a release
 
@@ -47,7 +49,7 @@ Staging needs npm 11.15 or later. The workflow updates npm if the runner's copy 
 
 - `npx openspec-explorer@latest` runs the newest version; plain `npx openspec-explorer` may reuse a cached one. A global install (`npm i -g openspec-explorer`) updates with `npm update -g openspec-explorer`.
 - The hosted copy and installed apps update on the next reload, because the service worker fetches from the network first. Its cache, named after the version, is used only offline.
-- The help dialog (`?`) shows the version, so users can report what they run.
+- The help dialog (`?`) and the start screen show the version and whether it is a release, so users can report what they run.
 
 ## Changing the icons
 

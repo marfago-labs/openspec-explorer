@@ -222,3 +222,49 @@ test("newReqIndex: where an appended requirement lands, also when its title repe
   assert.equal(P.newReqIndex("## MODIFIED Requirements\n" + req("Two") + "\n"), 1);
   assert.equal(P.newReqIndex(spec("x", [req("A"), req("B")])), 2);
 });
+
+// ----- a CR on its own inside a line (an editor's leftover): read as a line break, as Markdown does
+test("parseSpec: a lone CR in a requirement title ends the title there; the requirement is not lost", () => {
+  const crlf = "# s Specification\r\n\r\n## Requirements\r\n\r\n### Requirement: SCR-01 A request is checked\r (matrix row 12)\r\nThe system SHALL check it.\r\n\r\n#### Scenario: Ok\r\n- **GIVEN** a\r\n- **WHEN** b\r\n- **THEN** c\r\n";
+  const p = P.parseSpec(crlf);
+  assert.equal(p.reqs.length, 1);
+  assert.deepEqual(p.reqs[0].ids, ["SCR-01"]);
+  assert.equal(p.reqs[0].name, "A request is checked");
+  assert.match(p.reqs[0].body, /^\(matrix row 12\)\nThe system SHALL check it\.$/);
+  assert.equal(p.reqs[0].scenarios.length, 1);
+  assert.equal(p.eol, "\r\n", "the file's own line ending is kept");
+});
+test("parseSpec: LF, CRLF and CR-only files give the same requirements", () => {
+  const lf = "## Requirements\n\n### Requirement: A-1 One\nThe system SHALL.\n\n#### Scenario: S\n- **GIVEN** a\n\n### Requirement: A-2 Two\nThe system SHALL.\n";
+  const shape = (t) => P.parseSpec(t).reqs.map((r) => [r.title, r.body, r.scenarios.length]);
+  assert.deepEqual(shape(lf.replace(/\n/g, "\r\n")), shape(lf));
+  assert.deepEqual(shape(lf.replace(/\n/g, "\r")), shape(lf));
+  assert.equal(P.parseSpec(lf.replace(/\n/g, "\r")).eol, "\r", "a CR-only file is written back with CR");
+  assert.equal(P.parseSpec(lf).eol, "\n");
+  assert.equal(P.parseSpec("").eol, "\n");
+});
+test("spliceReq: editing a requirement in a file with a lone CR writes the CR back as the file's line ending, nothing else changes", () => {
+  const t = "## Requirements\r\n\r\n### Requirement: A-1 One\r (row 1)\r\nThe system SHALL.\r\n\r\n### Requirement: A-2 Two\r\nThe system SHALL.\r\n";
+  const p = P.parseSpec(t);
+  const out = P.spliceReq(t, 1, { ...p.reqs[1], body: "The system SHALL two." });
+  assert.equal(out, "## Requirements\r\n\r\n### Requirement: A-1 One\r\n (row 1)\r\nThe system SHALL.\r\n\r\n### Requirement: A-2 Two\r\nThe system SHALL two.\r\n");
+  assert.equal(P.hasStrayCR(out), false);
+});
+test("hasStrayCR: a CR not followed by LF", () => {
+  assert.equal(P.hasStrayCR("a\r\nb\r\n"), false);
+  assert.equal(P.hasStrayCR("a\nb\n"), false);
+  assert.equal(P.hasStrayCR("a\r b\r\n"), true);
+  assert.equal(P.hasStrayCR("a\r"), true);
+  assert.equal(P.hasStrayCR(""), false);
+  assert.equal(P.hasStrayCR(undefined), false);
+});
+test("parseTasks and capabilities read lone-CR lines too", () => {
+  assert.equal(P.parseTasks("## 1. W\r- [x] 1.1 a\r- [ ] 1.2 b\r").total, 2);
+  assert.deepEqual(P.capabilities("## Capabilities\r\r### New Capabilities\r\r- `x`: about x\r").declared.map((d) => d.name), ["x"]);
+});
+test("buildIndex: Markdown files with a lone CR are listed in strayCR; other files are not", () => {
+  const idx = index({ "specs/a/spec.md": spec("a", [req("A-1 One")]).replace("A-1 One", "A-1 One\r (row 1)"), "specs/b/spec.md": spec("b", [req("B-1 Two")]).replace(/\n/g, "\r\n"),
+    "changes/c/proposal.md": "## Why\rBecause.\r", "changes/c/.openspec.yaml": "schema: x\r" });
+  assert.deepEqual(idx.strayCR, ["changes/c/proposal.md", "specs/a/spec.md"]);
+  assert.equal(idx.reqs.filter((r) => r.cap === "a").length, 1);
+});

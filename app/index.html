@@ -39,7 +39,7 @@
       <button id="save" class="primary" hidden>Save</button>
       <button id="cancel" hidden>Cancel</button>
     </div>
-    <div id="content"><p class="hint" id="private">Your files stay on this computer. The page reads and writes them in your browser and sends nothing anywhere.</p></div>
+    <div id="content"><p class="hint" id="private">Your files stay on this computer. The page reads and writes them in your browser and sends nothing anywhere.</p><p class="hint startver" id="startver"></p></div>
     <textarea id="editor" hidden spellcheck="false"></textarea>
   </main>
 </div>
@@ -63,7 +63,8 @@
     <p><kbd>f</kbd> or <kbd>/</kbd> focus the filter · <kbd>c</kbd> next capability · <kbd>x</kbd> clear filters</p>
     <p><kbd>1</kbd> current · <kbd>2</kbd> in progress · <kbd>3</kbd> archived</p>
   </div>
-  <p class="help appver">OpenSpec Explorer <span id="appver"></span></p></div></div>
+  <p class="help appver">OpenSpec Explorer <span id="appver"></span><span id="appkind" class="verkind" hidden></span></p>
+  <p class="help appver appdetail" id="appdetail"></p></div></div>
 <div id="settings" hidden><div class="pbox helpbox setbox" role="dialog" aria-labelledby="set-title">
   <div class="sethead"><h2 id="set-title">Settings</h2><p class="hint">Remembered in this browser only. Nothing is written to the folder.</p></div>
   <div class="setbody">
@@ -106,6 +107,7 @@
 </div></div>
 <div id="palette" hidden><div class="pbox"><input id="pq" type="search" placeholder="Jump to a requirement, spec or change…" autocomplete="off"><ul id="pl"></ul><div class="pfoot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div></div>
 <script src="js/version.js"></script>
+<script src="js/build.js"></script>
 <script src="js/parse.js"></script>
 <script src="js/sources.js"></script>
 <script src="js/branches.js"></script>
