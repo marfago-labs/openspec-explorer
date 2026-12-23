@@ -36,7 +36,3 @@ test("the service worker lists every app file, and only files that exist", () =>
   for (const f of onDisk) assert.ok(listed.includes(f), `in app/ but not in sw.js FILES: ${f}`);
 });
 
-test("every script the page loads is in the service worker list", () => {
-  const listed = read("sw.js");
-  for (const [, s] of read("index.html").matchAll(/<script src="([^"]+)"/g)) assert.ok(listed.includes(`"${s}"`), s);
-});

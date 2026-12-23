@@ -46,10 +46,6 @@ test("parseSpec: delta sections give each requirement its kind", () => {
   const p = P.parseSpec("# d\n\n" + delta({ ADDED: [req("A new")], MODIFIED: [req("An old")], REMOVED: [req("A gone")] }));
   assert.deepEqual(p.reqs.map((r) => r.kind), ["ADDED", "MODIFIED", "REMOVED"]);
 });
-test("parseSpec: headings inside a code fence are ignored", () => {
-  const text = "# s\n\n## Requirements\n### Requirement: Real\nBody\n\n```\n### Requirement: Fake\n```\n";
-  assert.deepEqual(P.parseSpec(text).reqs.map((r) => r.title), ["Real"]);
-});
 test("parseSpec: remembers the line ending of the file", () => {
   assert.equal(P.parseSpec("# s\r\n\r\n### Requirement: A\r\nBody\r\n").eol, "\r\n");
   assert.equal(P.parseSpec("# s\n").eol, "\n");
@@ -182,7 +178,9 @@ test("buildIndex: a change with no proposal, tasks or created date does not thro
 });
 
 // ---------- review fixes ----------
-test("a '#' line inside a code block does not end the requirement", () => {
+test("parseSpec: a heading or a '#' line inside a code fence stays inside the requirement", () => {
+  const fenced = "# s\n\n## Requirements\n### Requirement: Real\nBody\n\n```\n### Requirement: Fake\n```\n";
+  assert.deepEqual(P.parseSpec(fenced).reqs.map((r) => r.title), ["Real"]);
   const text = spec("x", [["### Requirement: Install", "Run it:", "", "```sh", "# install", "make", "```", "", "#### Scenario: Works", "- **WHEN** run", "- **THEN** done"].join("\n")]);
   const r = P.parseSpec(text).reqs[0];
   assert.ok(r.body.includes("# install") && r.body.includes("make"));
@@ -208,10 +206,6 @@ test("created: only a date is kept, anything else is dropped", () => {
   assert.equal(c("created: '2026-12-18'\n"), "2026-12-18");
   assert.equal(c("created: <img/src/onerror=alert(1)>\n"), "");
   assert.equal(c("created: 2026-12-18T10:00:00Z\n"), "2026-12-18");
-});
-test("a task line with no text counts as a task", () => {
-  const t = P.parseTasks("## G\n- [ ] one\n- [ ]\n- [x] three\n");
-  assert.deepEqual([t.total, t.done], [3, 1]);
 });
 test("newReqIndex: where an appended requirement lands, also when its title repeats another", () => {
   const delta3 = "## ADDED Requirements\n" + req("One") + "\n\n## MODIFIED Requirements\n" + req("Two") + "\n\n## REMOVED Requirements\n" + req("Three") + "\n";

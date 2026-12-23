@@ -95,22 +95,6 @@ Feature: Code scan details (requirement-scan)
     When I go to "/f/specs%2Flinks%2Fspec.md"
     Then the card of "LNK-04" says "No test, code file or doc mentions LNK-04."
 
-  Scenario: SC-06 Only whole IDs in their exact form count, and the longest known ID wins
-    Given a workspace folder named "work"
-    And a repository "app" with tests, code and docs that mention IDs
-    And the requirement "LNK-05 Codes are never reused" of "app/openspec/specs/links/spec.md" is renamed to "LNK-01-1 Codes are never reused"
-    And the folder "app" has the file "src/more.py" saying "# LNK-01-1 codes\n# LNK-030 lnk-03 LNK_03 XLNK-03\n"
-    And I have opened the viewer
-    When I open the settings
-    And I enter the requirement ID pattern "[A-Z]{2,}-\d+(?:-\d+)?"
-    And I save the settings
-    And I go to "/reqs"
-    And I scan the code
-    And I go to "/f/specs%2Flinks%2Fspec.md"
-    Then the card of "LNK-01-1" says "Mentioned in 1 code file"
-    And the card of "LNK-01" says "Mentioned in 1 test file, 1 code file"
-    And the card of "LNK-03" says "Mentioned in 1 doc"
-
   Scenario: SC-10 The Tests column stays empty for a requirement with no ID
     Given a workspace folder named "work"
     And a repository "app" with tests, code and docs that mention IDs

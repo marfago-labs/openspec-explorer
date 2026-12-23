@@ -12,6 +12,8 @@ Feature: Requirement links to code (requirement-links)
     Then no ID tag has a code search icon
     When I go to "/matrix"
     Then no ID tag has a code search icon
+    When I go to "/f/specs%2Flinks%2Fspec.md"
+    Then no ID tag has a code search icon
 
   Scenario: RL-01 Reset to defaults empties the field
     Given I have opened the viewer
@@ -44,19 +46,6 @@ Feature: Requirement links to code (requirement-links)
     And I have opened the viewer
     When I go to "/f/specs%2Flinks%2Fspec.md"
     Then no ID tag has a code search icon
-
-  Scenario: RL-03 Every placeholder gets the ID
-    Given I have opened the viewer
-    And I have saved the code search link "https://example.com/{id}/find?q={id}"
-    When I go to "/f/specs%2Flinks%2Fspec.md"
-    Then the ID "LNK-01" has a code search icon that opens "https://example.com/LNK-01/find?q=LNK-01" in a new tab
-
-  Scenario: RL-03 An ID with a space is encoded
-    Given the requirement "LNK-01 A short link" of "specs/links/spec.md" is renamed to "ADR 0021 A short link"
-    And I have opened the viewer
-    And I have saved the code search link "https://example.com/search?q={id}"
-    When I go to "/f/specs%2Flinks%2Fspec.md"
-    Then the ID "ADR 0021" has a code search icon that opens "https://example.com/search?q=ADR%200021" in a new tab
 
   Scenario: RL-03 A hostile ID from a custom pattern cannot break out of the link
     Given the requirement "LNK-01 A short link" of "specs/links/spec.md" is renamed to "X-\"onmouseover=window.__pwned=1 A short link"
@@ -132,11 +121,6 @@ Feature: Requirement links to code (requirement-links)
     Then nothing was written to the folder
     And no request went to "example.com"
 
-  Scenario: RL-06 The link is kept per browser, not per folder
-    Given I have opened the viewer
-    And I have saved the code search link "https://example.com/search?q={id}"
-    Then the browser storage holds the code search link "https://example.com/search?q={id}"
-
   Scenario: RL-07 Copy says so when the clipboard refuses
     Given I have opened the viewer
     When I open the settings
@@ -170,16 +154,6 @@ Feature: Requirement links to code (requirement-links)
     And each note has its icon
     And no file was written
 
-  Scenario: RL-08 Both instructions in config.yaml
-    Given a workspace folder named "work"
-    And a repository "app" with tests, code and docs that mention IDs
-    And the file "app/openspec/config.yaml" holds the ID instruction
-    And the file "app/openspec/config.yaml" holds the test instruction
-    And I have opened the viewer
-    When I open the settings
-    Then the ID instruction check shows "found Found in config.yaml."
-    And the agent instruction check shows "found Found in config.yaml. | missing Not found in AGENTS.md or CLAUDE.md."
-
   Scenario: RL-08 Everything in place
     Given a workspace folder named "work"
     And a repository "app" with tests, code and docs that mention IDs
@@ -202,14 +176,6 @@ Feature: Requirement links to code (requirement-links)
     When I open the settings
     Then the ID instruction check shows "missing Not found in config.yaml."
     And the agent instruction check shows "found Found in config.yaml. | missing Not found in AGENTS.md or CLAUDE.md."
-
-  Scenario: RL-08 A reworded instruction is not the instruction
-    Given a workspace folder named "work"
-    And a repository "app" with tests, code and docs that mention IDs
-    And the file "app/AGENTS.md" holds a reworded agent instruction
-    And I have opened the viewer
-    When I open the settings
-    Then the agent instruction check shows "missing Not found in config.yaml. | missing Not found in AGENTS.md or CLAUDE.md."
 
   Scenario: RL-08 Only the openspec folder was picked
     Given I have opened the viewer

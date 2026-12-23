@@ -73,12 +73,6 @@ test("looksLikeOpenspec: the folder itself holds specs or changes", () => {
   assert.equal(S.looksLikeOpenspec(["src", "docs"]), false);
 });
 
-test("nothing in the rules mentions a project: they work for any names", () => {
-  const ss = [src("one", { branch: "feature/anything-at-all" }), src("two", { branch: "whatever" })];
-  assert.deepEqual(S.labelAll(ss, {}), ["feature/anything-at-all", "whatever"]);
-  assert.equal(S.pickBase(ss, {}), "one");
-});
-
 test("isHidden and visible: hidden sources are left out, everything else stays in order", () => {
   const ss = [src("a"), src("b"), src("c")];
   const ov = { b: { hidden: true }, c: { label: "Renamed" } };

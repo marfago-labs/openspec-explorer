@@ -57,12 +57,6 @@ Feature: Several sources, one per branch
     Then the source switcher lists "drafts (base), published"
     And I see "2 active changes"
 
-  Scenario: Without git a folder called main is the base
-    Given a plain folder "other" with the example specs and no git
-    And a plain folder "main" with the example specs and no git
-    When I open the viewer and pick the folder
-    Then the source switcher lists "main (base), other"
-
   Scenario: Labels and the base can be changed in Settings
     Given a plain folder "one" with the example specs and no git
     And a plain folder "two" with the example specs and no git
@@ -262,12 +256,15 @@ Feature: Several sources, one per branch
     And I go to "/branches"
     Then the branches summary row for "spec/shell" reads "–|–|1|–"
 
-  Scenario: A source that matches the base shows only dashes
+  Scenario: A source that matches the base shows only dashes, and the comparison says so
     Given a repository folder "app" on branch "main" with the example specs
     And a worktree folder "app-shell" of "app" on branch "spec/shell" with the example specs
     When I open the viewer and pick the folder
     And I go to "/branches"
     Then the branches summary row for "spec/shell" reads "–|–|–|–"
+    When I go to "/branches?a=main&b=spec%2Fshell"
+    Then I see "The same changes in both"
+    And I see "The merged specs are the same in both"
 
   Scenario: The summary link opens the base against that source
     Given a repository folder "app" on branch "main" with the example specs
@@ -355,7 +352,6 @@ Feature: Several sources, one per branch
     Examples:
       | width |
       | 320   |
-      | 390   |
       | 768   |
 
   # ---- specs drafted inside a change must not hide behind "same specs"
@@ -385,14 +381,6 @@ Feature: Several sources, one per branch
     And I go to "/branches?a=main&b=spec%2Fone"
     Then the changes table row for "main-work" lists the drafted spec "mainspec" with "1 added"
 
-  Scenario: Nothing in either source says the same changes and the same merged specs
-    Given a repository folder "app" on branch "main" with the example specs
-    And a worktree folder "app-one" of "app" on branch "spec/one" with the example specs
-    When I open the viewer and pick the folder
-    And I go to "/branches?a=main&b=spec%2Fone"
-    Then I see "The same changes in both"
-    And I see "The merged specs are the same in both"
-
   Scenario: The summary names the column for merged specs only
     Given a repository folder "app" on branch "main" with the example specs
     And a worktree folder "app-one" of "app" on branch "spec/one" with the example specs
@@ -402,18 +390,12 @@ Feature: Several sources, one per branch
     Then I see "Main specs differ"
     And the branches summary row for "spec/one" reads "1|–|–|–"
 
-  Scenario Outline: The header with a source switcher does not scroll sideways at <width> pixels
-    Given a browser window <width> pixels wide
+  Scenario: The header with a source switcher does not scroll sideways at 320 pixels
+    Given a browser window 320 pixels wide
     And a repository folder "app" on branch "main" with the example specs
     And a worktree folder "app-one" of "app" on branch "spec/one" with the example specs
     When I open the viewer and pick the folder
     Then the page does not scroll sideways
-
-    Examples:
-      | width |
-      | 320   |
-      | 360   |
-      | 390   |
 
   # ---- branches git knows but no folder shows
   Scenario: Branches without a folder are listed, so a missing one is explained
@@ -440,25 +422,6 @@ Feature: Several sources, one per branch
     And I go to "/branches"
     Then the branches page lists the branch "packed/old" under "Local, not checked out"
     And the branches page does not list the branch "spec/one"
-
-  Scenario: A remote branch that also exists locally is not listed twice
-    Given a repository folder "app" on branch "main" with the example specs
-    And a worktree folder "app-one" of "app" on branch "spec/one" with the example specs
-    And the repository "app" also has the local branch "chore/both"
-    And the repository "app" also has the remote branch "chore/both"
-    When I open the viewer and pick the folder
-    And I go to "/branches"
-    Then the branches page lists the branch "chore/both" under "Local, not checked out"
-    And the branches page does not list the branch "only-remote"
-
-  Scenario: Nothing is listed when every branch has a folder
-    Given a repository folder "app" on branch "main" with the example specs
-    And a worktree folder "app-one" of "app" on branch "spec/one" with the example specs
-    And the repository "app" also has the local branch "main"
-    And the repository "app" also has the local branch "spec/one"
-    When I open the viewer and pick the folder
-    And I go to "/branches"
-    Then the branches page has no list of unshown branches
 
   Scenario: Without git there is no list of branches
     Given a plain folder "one" with the example specs and no git

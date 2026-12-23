@@ -135,35 +135,6 @@ Feature: Edits are safe, and a folder cannot run script in the page
     And the check "Every spec named in the proposal is written" is open
     And the current stage is "Implementing"
 
-  # ---------- a code block does not cut a requirement short ----------
-  Scenario: A shell comment inside a code block stays inside its requirement
-    Given the file "specs/links/spec.md" reads:
-      """
-      # links Specification
-
-      ## Purpose
-      Links.
-
-      ## Requirements
-
-      ### Requirement: LNK-01 Install the tool
-      Run these commands:
-
-      ```sh
-      # install
-      make install
-      ```
-
-      #### Scenario: It installs
-      - **WHEN** the commands run
-      - **THEN** the tool is installed
-      """
-    And I have opened the viewer
-    When I go to "/f/specs%2Flinks%2Fspec.md"
-    Then I see "make install"
-    And I see "It installs"
-
-  # ---------- compare looks at scenario text ----------
   Scenario: Two requirements with the same text but different scenarios are not called identical
     Given the file "changes/add-analytics/specs/links/spec.md" reads:
       """
