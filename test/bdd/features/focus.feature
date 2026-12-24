@@ -11,7 +11,7 @@ Feature: Focus on the change I am working on
     When I go to "/focus"
     And I focus on "add-analytics"
     Then the focus page is about "add-analytics"
-    And the tabs are "Next tasks 2, Specs 2, Overlap 1, Last edited"
+    And the tabs are "Next tasks 2, Specs 2, Overlap 1, Tests 4, Last edited"
     And I see "2.2 Ninety-day window"
 
   Scenario: Ticking a task on the focus page saves it
@@ -19,7 +19,7 @@ Feature: Focus on the change I am working on
     And I focus on "add-analytics"
     And I tick the task "2.2 Ninety-day window"
     Then only the file "changes/add-analytics/tasks.md" was written
-    And the tabs are "Next tasks 1, Specs 2, Overlap 1, Last edited"
+    And the tabs are "Next tasks 1, Specs 2, Overlap 1, Tests 4, Last edited"
 
   Scenario: Scoping the viewer hides specs the change does not touch
     When I go to "/focus"

@@ -95,15 +95,15 @@ Feature: Code scan details (requirement-scan)
     When I go to "/f/specs%2Flinks%2Fspec.md"
     Then the card of "LNK-04" says "No test, code file or doc mentions LNK-04."
 
-  Scenario: SC-10 The Tests column stays empty for a requirement with no ID
+  Scenario: SC-10 The Test files column stays empty for a requirement with no ID
     Given a workspace folder named "work"
     And a repository "app" with tests, code and docs that mention IDs
     And the requirement "LNK-05 Codes are never reused" of "app/openspec/specs/links/spec.md" is renamed to "Codes are never reused"
     And I have opened the viewer
     When I go to "/reqs"
     And I scan the code
-    Then the Tests cell of "Codes are never reused" is empty
-    And the Tests column says "1" for "LNK-01" and "0" for "LNK-02"
+    Then the Test files cell of "Codes are never reused" is empty
+    And the Test files column says "1" for "LNK-01" and "0" for "LNK-02"
 
   Scenario: SC-13 Picking the repository folder itself names it in the header and the scan bar
     Given a workspace folder named "app"

@@ -15,6 +15,16 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 - When a new version is published, an open page says so and offers "Reload page" or "Later". It never reloads by itself, so an open folder and unsaved edits are not lost. It checks every half hour, and when the tab is shown again after ten minutes or more.
 - On a change's Spec changes tab, each spec's name links to that spec as it is now. A spec the change adds, which does not exist yet, says it will be created when the change is archived.
 - On a change's Tasks tab, a green bar marks each task that is done and a red bar each one that is not. The bar changes as soon as a box is ticked.
+- What the code scan found shows where you already look:
+  - each requirement card's header has a chip such as "2 test files · 1 code file", amber when no test mentions it; a click opens the file list;
+  - the requirement list beside a spec has a green dot for each requirement a test mentions and an amber one for the others;
+  - All requirements names its column "Test files", shows 0 in amber, links each count to the card's file list, and has a "No test" box;
+  - the Dashboard has a "With a test" tile, which before a scan says how to find out and after it links to the requirements with no test;
+  - the Focus page has a Tests tab: each requirement the change adds or changes, and its test files.
+- The code scan also finds an ID written with `_` in place of `-`, as in a Python test name (`test_LNK_03_refuses`). The case must still match.
+- The file list on a requirement card has a section each for tests, code and docs ("Tests (0)" when none), one row per file; a click lists every line. Each line shows its words without the comment or string marks of its language, with the ID marked; hovering it shows the line as it is. A Markdown line shows its bold and code, and a line cut at 200 characters ends in "…".
+- A requirement card with no test says what the scan counts as a test, so you can see why a test you know of is not counted.
+- The last code scan of each source is kept between visits and when the folder is reloaded. The scan bar says it is from before the folder was last opened until you scan again.
 
 ### Changed
 

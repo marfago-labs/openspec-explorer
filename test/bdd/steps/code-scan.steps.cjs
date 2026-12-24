@@ -56,12 +56,14 @@ Then("no requirement card shows code mentions", async function () {
 Then("the card of {string} says {string}", async function (id, text) {
   await this.eventually(async () => {
     const m = card(this, id).locator(".mentions").first();
-    const t = (await m.evaluate((e) => (e.tagName === "DETAILS" ? e.querySelector("summary").textContent : e.textContent))).trim();
+    const t = (await m.evaluate((e) => (e.tagName === "DETAILS" ? e.querySelector("summary").textContent : (e.querySelector("p") || e).textContent))).trim();
     assert.equal(t, text);
   });
 });
 Then("the mentions of {string} list {string} and {string}", async function (id, a, b) {
-  const rows = await card(this, id).locator(".mentions li").evaluateAll((els) => els.map((li) => `${li.querySelector(".mk").textContent} ${li.querySelector(".mp").textContent}`));
+  // one entry per line found: "kind path:line", as the file rows and their lines show them
+  const rows = await card(this, id).locator(".mentions li.mfile").evaluateAll((els) => els.flatMap((f) =>
+    [...f.querySelectorAll(".mlines .mln")].map((n) => `${f.dataset.kind === "docs" ? "doc" : f.dataset.kind} ${f.dataset.path}:${n.textContent}`)));
   assert.deepEqual(rows, [a, b]);
 });
 Then("the mentions of {string} show the text {string}", async function (id, text) {
@@ -70,14 +72,14 @@ Then("the mentions of {string} show the text {string}", async function (id, text
 });
 
 // ----- table
-Then("the All requirements table has no Tests column", async function () {
+Then("the All requirements table has no Test files column", async function () {
   await this.page.waitForSelector("#rqbody tr");
-  assert.equal(await this.page.locator(".reqtab thead th", { hasText: "Tests" }).count(), 0);
+  assert.equal(await this.page.locator(".reqtab thead th", { hasText: "Test files" }).count(), 0);
 });
-Then("the All requirements table has a Tests column", async function () {
-  await this.eventually(async () => assert.equal(await this.page.locator(".reqtab thead th", { hasText: "Tests" }).count(), 1));
+Then("the All requirements table has a Test files column", async function () {
+  await this.eventually(async () => assert.equal(await this.page.locator(".reqtab thead th", { hasText: "Test files" }).count(), 1));
 });
-Then("the Tests column says {string} for {string} and {string} for {string}", async function (n1, id1, n2, id2) {
+Then("the Test files column says {string} for {string} and {string} for {string}", async function (n1, id1, n2, id2) {
   const cell = (id) => this.page.locator("#rqbody tr", { has: this.page.locator(".id", { hasText: new RegExp("^" + id + "$") }) }).first().locator("td.tests");
   assert.equal((await cell(id1).innerText()).trim(), n1);
   assert.equal((await cell(id2).innerText()).trim(), n2);
@@ -179,7 +181,7 @@ Then("the scan opened neither {string} nor {string}", async function (a, b) {
   assert.ok(reads.includes("app/src/links.py"), "the scan did run");
   assert.ok(!reads.includes(a) && !reads.includes(b), "ignored files must not be opened");
 });
-Then("the Tests cell of {string} is empty", async function (name) {
+Then("the Test files cell of {string} is empty", async function (name) {
   const row = this.page.locator("#rqbody tr", { has: this.page.locator("td", { hasText: new RegExp("^" + name + "$") }) }).first();
   assert.equal((await row.locator("td.tests").innerText()).trim(), "");
 });

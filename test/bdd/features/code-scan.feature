@@ -14,7 +14,7 @@ Feature: Code scan (requirement-scan)
     Given I have opened the viewer
     When I go to "/reqs"
     Then the scan bar offers "Scan code"
-    And the All requirements table has no Tests column
+    And the All requirements table has no Test files column
     When I go to "/f/specs%2Flinks%2Fspec.md"
     Then no requirement card shows code mentions
 
@@ -28,12 +28,12 @@ Feature: Code scan (requirement-scan)
     And the card of "LNK-03" says "Mentioned in 1 doc"
     And the card of "LNK-04" says "No test, code file or doc mentions LNK-04."
 
-  Scenario: SC-10 The All requirements table gets a Tests column after a scan
+  Scenario: SC-10 The All requirements table gets a Test files column after a scan
     Given I have opened the viewer
     When I go to "/reqs"
     And I scan the code
-    Then the All requirements table has a Tests column
-    And the Tests column says "1" for "LNK-01" and "0" for "LNK-02"
+    Then the All requirements table has a Test files column
+    And the Test files column says "1" for "LNK-01" and "0" for "LNK-02"
 
   Scenario: SC-11 The Dashboard lists main-spec requirements with an ID that no test mentions
     Given I have opened the viewer
@@ -120,13 +120,14 @@ Feature: Code scan (requirement-scan)
     And I go to "/f/changes%2Fadd-analytics%2Fspecs%2Fanalytics%2Fspec.md"
     Then the card of "AN-01" says "Mentioned in 1 test file"
 
-  Scenario: SC-09 Reloading the folder clears the results
+  Scenario: SC-09 SC-15 Reloading the folder keeps the last results, and says they are from before
     Given I have opened the viewer
     When I go to "/reqs"
     And I scan the code
     And I reload the folder
     And I go to "/reqs"
-    Then the scan bar offers "Scan code"
+    Then the scan bar offers "Scan again"
+    And the scan bar says "kept from before the folder was last opened"
 
   Scenario: SC-10 A mention line cannot inject markup
     Given the folder "app" has the file "src/evil.js" saying "// LNK-02 <img src=x onerror=window.__pwned=1>"

@@ -2,6 +2,7 @@
 // Dashboard: numbers, charts and spec-health checks computed from the index.
 // Pure functions (findings, stats) are testable in Node; build() returns HTML.
 (function (root) {
+  const scanApi = () => (typeof module !== "undefined" ? require("./scan.js") : root.SpecScan);
   const live = (idx) => idx.reqs.filter((r) => r.scope !== "archive"); // current + in progress
 
   // Each check returns the items that break it. level: critical | warning | info
@@ -30,10 +31,9 @@
     ];
     // SC-11 only after a code scan, only for main specs: drafts in open changes may not have tests yet
     if (cfg.scan && cfg.scan.byId) {
-      const tested = (r) => r.ids.some((id) => (cfg.scan.byId.get(id) || []).some((m) => m.kind === "test"));
       checks.push({ id: "no-test", level: "info", title: "Requirements with an ID that no test mentions",
-        help: "From the last code scan. A mention is not proof that a scenario is covered; drafts in open changes are not checked.",
-        items: cur.filter((r) => r.ids.length && r.kind !== "REMOVED" && !tested(r)).map((r) => req(r)) });
+        help: `From the last code scan. A mention is not proof that a scenario is covered; drafts in open changes are not checked. ${scanApi().testRule()}`,
+        items: testStats(idx, cfg.scan).untested.map((r) => req(r)) });
     }
     const ready = [...idx.changes.values()].filter((c) => !c.archived && c.tasks.total && c.tasks.done === c.tasks.total && !c.later.length && !c.specs.some((s) => s.state === "planned")); // same rule as the change stage
     checks.push({ id: "archive-ready", level: "info", title: "Changes with every task done but not archived",
@@ -42,6 +42,17 @@
     checks.push({ id: "no-tasks", level: "warning", title: "Active changes with no tasks",
       help: "Nothing says what has to be done.", items: empty.map((c) => ({ label: c.name, where: "", url: `/c/${encodeURIComponent(c.name)}` })) });
     return checks;
+  }
+
+  // The main-spec requirements a scan can look for (they have an ID), and which of them a test file mentions.
+  // Without a scan, scanned is false and only the counts that need no scan are filled.
+  function testStats(idx, scan) {
+    const cur = idx.reqs.filter((r) => r.scope === "current" && r.kind !== "REMOVED");
+    const withId = cur.filter((r) => r.ids.length);
+    const has = (r) => r.ids.some((id) => ((scan && scan.byId && scan.byId.get(id)) || []).some((m) => m.kind === "test"));
+    const scanned = !!(scan && scan.byId);
+    return { scanned, withId: withId.length, noId: cur.length - withId.length,
+      tested: scanned ? withId.filter(has).length : 0, untested: scanned ? withId.filter((r) => !has(r)) : [] };
   }
 
   function stats(idx) {
@@ -62,6 +73,15 @@
   }
 
   const LEVEL = { critical: ["✕", "Critical"], warning: ["▲", "Warning"], info: ["i", "Info"], ok: ["✓", "OK"] };
+
+  // The tile that says how many main-spec requirements a test mentions; before a scan it says how to find out.
+  function testTile(idx, scan, tile) {
+    const t = testStats(idx, scan);
+    if (!t.withId) return tile("With a test", "–", "No requirement in the main specs has an ID to look for.");
+    if (!t.scanned) return tile("With a test", "–", `Press <b>Scan code</b> above to see which requirements a test mentions.`);
+    const n = t.untested.length;
+    return tile("With a test", `${t.tested} of ${t.withId}`, n ? `<a data-openchk="no-test">${n} with no test</a>` : "every one with an ID");
+  }
 
   function build(idx, h) {
     const { esc, enc } = h;
@@ -100,7 +120,7 @@
     const health = checks.map((c) => {
       const none = !c.items.length, lvl = none ? "ok" : c.level;
       const [icon, word] = LEVEL[lvl];
-      return `<details class="check ${lvl}" ${!none && c.level !== "info" ? "open" : ""}>
+      return `<details class="check ${lvl}" id="chk-${c.id}" ${!none && c.level !== "info" ? "open" : ""}>
         <summary><span class="ico" aria-hidden="true">${icon}</span><span class="cw">${word}</span><b>${esc(c.title)}</b><span class="cn">${none ? "none" : c.items.length}</span></summary>
         <p class="meta">${esc(c.help)}</p>
         ${none ? "" : `<ul class="plain">${c.items.map((i) => `<li><a data-go="${esc(i.url)}">${esc(i.label)}</a> <span class="meta">${esc(i.where)}${i.note ? " · " + esc(i.note) : ""}</span></li>`).join("")}</ul>`}</details>`;
@@ -112,6 +132,7 @@
       ${tile("Scenarios", s.scen, `${(s.scen / Math.max(1, s.cur.length)).toFixed(1)} per requirement`)}
       ${tile("Active changes", s.active.length, `${s.tasks[0]} of ${s.tasks[1]} tasks done`)}
       ${tile("Health findings", issues, issues ? "critical and warning checks" : "all checks pass")}
+      ${testTile(idx, h.cfg && h.cfg.scan, tile)}
     </div>
     <div class="dgrid">
       <section class="dcard"><h2>Requirements per capability</h2>${capBars}
@@ -127,6 +148,6 @@
     <section class="dcard"><h2>Spec health</h2>${health}</section>`;
   }
 
-  const api = { findings, stats, build };
+  const api = { findings, stats, testStats, testTile, build };
   if (typeof module !== "undefined") module.exports = api; else root.Dashboard = api;
 })(typeof window !== "undefined" ? window : globalThis);

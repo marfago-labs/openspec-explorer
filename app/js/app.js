@@ -51,7 +51,7 @@ let rootDir = null;    // the folder the user picked (it may hold one openspec f
 let sources = [];      // [{ key, folder, dir, parent, files, label, branch?, detached? }]
 let activeKey = "";
 let gitRefs = { local: [], remote: [], checkedOut: [] };   // branch names git knows, when a main repo's .git was readable
-let scans = new Map();  // SC-09 source key -> the last code scan of that source's folder, until the folder is reloaded
+let scans = new Map();  // SC-09 source key -> the last code scan of that source's folder, kept between visits (saved: true when read back)
 let originHead = "";   // the default branch git reports, when a main repo's .git was readable
 const SRC_ACTIVE_KEY = "sv-source", SRC_BASE_KEY = "sv-base", SRC_LABELS_KEY = "sv-sources";
 const srcOverrides = () => { try { return JSON.parse(localStorage.getItem(SRC_LABELS_KEY) || "{}") || {}; } catch { return {}; } };
@@ -60,7 +60,7 @@ const shownSources = () => S.visible(sources, srcOverrides());      // hidden so
 const baseKey = () => S.pickBase(shownSources(), { saved: localStorage.getItem(SRC_BASE_KEY), originHead });
 const srcTag = () => (shownSources().length > 1 && activeSrc() ? ` (${activeSrc().label})` : "");
 function relabel() { const labels = S.labelAll(sources, srcOverrides()); sources.forEach((x, i) => { x.label = labels[i]; }); }
-const rq = { q: "", exact: false, cap: "", scope: { current: true, flight: true, archive: false } }; // exact: query came from a clicked reference, so "row 1" must not match "row 12"
+const rq = { q: "", exact: false, cap: "", notest: false, scope: { current: true, flight: true, archive: false } }; // exact: query came from a clicked reference, so "row 1" must not match "row 12"
 
 // ---------- folder access ----------
 
@@ -153,14 +153,14 @@ const idb = {
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   }),
-  async get() {
+  async get(key = "dir") {
     try {
       const db = await this.open();
-      return await new Promise((res) => { const q = db.transaction("h").objectStore("h").get("dir"); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+      return await new Promise((res) => { const q = db.transaction("h").objectStore("h").get(key); q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
     } catch { return null; }
   },
-  async set(v) {
-    try { const db = await this.open(); db.transaction("h", "readwrite").objectStore("h").put(v, "dir"); } catch { /* handle not storable: ignore */ }
+  async set(v, key = "dir") {
+    try { const db = await this.open(); db.transaction("h", "readwrite").objectStore("h").put(v, key); } catch { /* handle not storable: ignore */ }
   },
 };
 
@@ -203,7 +203,7 @@ async function loadDir(dir) {
     for (const x of loaded) Object.assign(x, await readGit(x, dir));
     rootDir = dir;
     sources = loaded;
-    scans = new Map();
+    scans = await savedScans(dir, loaded);
     originHead = loaded.map((x) => x.originHead).find(Boolean) || "";
     gitRefs = loaded.map((x) => x.refs).filter(Boolean).reduce((a, r) => ({ local: [...a.local, ...r.local], remote: [...a.remote, ...r.remote], checkedOut: [...a.checkedOut, ...r.checkedOut] }), { local: [], remote: [], checkedOut: [] });
     relabel();
@@ -518,6 +518,7 @@ function viewFocus(params) {
     { id: "tasks", label: "Next tasks", n: open.length },
     { id: "specs", label: "Specs", n: c.specs.length },
     { id: "overlap", label: "Overlap", n: others.length },
+    { id: "tests", label: "Tests", n: mine.filter((r) => r.kind !== "REMOVED").length },
     { id: "recent", label: "Last edited" },
   ];
   const asked = (params && params.get("tab")) || localStorage.getItem(FTAB_KEY) || "tasks";
@@ -533,6 +534,7 @@ function viewFocus(params) {
         ${shared.length ? `<ul class="plain clk">${shared.map(({ r, t }) => `<li data-go="${esc(fileUrl(t.path, t.index))}">${r.ids.map((i) => `<span class="id">${esc(i)}</span>`).join("")} ${esc(r.name)} ${kindChip(r.kind)} <span class="meta">here</span> ${kindChip(t.kind)} <span class="meta">there</span></li>`).join("")}</ul>` : ""}
         <p class="meta">Also touches: ${caps.map(esc).join(", ")}</p> <a data-go="/compare?a=${enc(c.name)}&b=${enc(o.name)}">Compare the two</a></div>`).join("")
       : `<p class="none">No other change in progress touches the same specs.</p>`,
+    tests: () => focusTests(mine),
     recent: () => (datesInfo().ok ? `<ul class="plain" id="flast"><li class="hint">Reading file dates…</li></ul>` : datesNote()),
   }[tab]();
   setView(`<h1>Focus <small>${esc(shortName(c))}</small></h1>
@@ -553,6 +555,21 @@ function viewFocus(params) {
       const list = rs.filter(Boolean).sort((x, y) => y.t - x.t).slice(0, 8);
       el.innerHTML = list.length ? list.map(({ p, t }) => `<li><a data-go="${esc(fileUrl(p))}">${esc(p.replace(/^changes\/(archive\/)?[^/]+\//, ""))}</a> <span class="meta">${ago(t)}</span></li>`).join("") : `<li class="hint">The browser gave no file dates.</li>`;
     });
+}
+
+// The Focus page's Tests tab: each requirement the change adds or changes, and the test files that mention it
+function focusTests(mine) {
+  const list = mine.filter((r) => r.kind !== "REMOVED");
+  if (!list.length) return `<p class="none">This change adds or changes no requirement yet.</p>`;
+  const sc = activeScan();
+  const cell = (r) => {
+    if (!sc) return "";
+    if (!r.ids.length) return `<td class="meta">No ID to look for</td>`;
+    const tf = [...new Set(SC.mentionsOf(sc.byId, r.ids).list.filter((m) => m.kind === "test").map((m) => m.path))].sort();
+    return `<td>${tf.length ? tf.map((p) => `<code class="mp">${esc(p)}</code>`).join(" ") : `<span class="tchip none" title="${esc(SC.noTestHint(r.ids))}">No test</span>`}</td>`;
+  };
+  return `${scanBar()}<table class="rtable ftests"><thead><tr><th>ID</th><th>Requirement</th><th></th>${sc ? "<th>Test files</th>" : ""}</tr></thead><tbody>${list.map((r) =>
+    `<tr data-go="${esc(fileUrl(r.path, r.index) + (sc ? "&m=1" : ""))}"><td class="ids">${idTags(r.ids)}</td><td>${esc(r.name)}</td><td>${kindChip(r.kind)}</td>${cell(r)}</tr>`).join("")}</tbody></table>`;
 }
 
 // ----- pipeline: where every change stands
@@ -918,7 +935,7 @@ function render() {
   else if (parts[0] === "focus") viewFocus(params);
   else if (parts[0] === "dashboard") setView(window.Dashboard.build(idx, { esc, enc, top: scanBar(), cfg: { ...settings, scan: activeScan() } }));
   else if (parts[0] === "c" && idx.changes.has(parts[1])) viewChange(idx.changes.get(parts[1]), params);
-  else if (parts[0] === "f" && files.has(parts[1])) viewFile(parts[1], params.get("r"));
+  else if (parts[0] === "f" && files.has(parts[1])) viewFile(parts[1], params.get("r"), params.get("m") === "1");
   else viewOverview();
 }
 
@@ -991,10 +1008,11 @@ function scopeLabel(r) {
 
 function rqMatches() {
   const sc = focusScope();
+  const notest = rq.notest && activeScan();   // "No test": only requirements with an ID that no test file mentions
   const q = rq.q.trim();
   const re = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + (rq.exact ? "(?!\\d)" : ""), "i") : null;
   const rows = idx.reqs.filter((r) =>
-    rq.scope[r.scope] && (!rq.cap || r.cap === rq.cap) && (!sc || sc.has(r.cap)) &&
+    rq.scope[r.scope] && (!rq.cap || r.cap === rq.cap) && (!sc || sc.has(r.cap)) && (!notest || (r.ids.length && !SC.isTested(notest.byId, r.ids))) &&
     (!re || re.test(r.title + "\n" + r.body + "\n" + r.scenarios.map((s) => s.title + " " + s.steps.join(" ")).join("\n"))));
   const docs = !re ? [] : [...files].filter(([p, f]) => !/spec\.md$/.test(p) && re.test(f.text)).map(([p]) => p);
   return { rows, docs };
@@ -1007,10 +1025,17 @@ function renderReqTable() {
   $("rqcount").textContent = `${rows.length} requirement${rows.length === 1 ? "" : "s"}`;
   $("rqbody").innerHTML = rows.map((r) => `<tr data-go="${esc(fileUrl(r.path, r.index))}">
     <td class="ids">${idTags(r.ids)}</td>
-    <td>${esc(r.name)}</td><td>${esc(r.cap)}</td><td class="num">${r.scenarioCount}</td><td>${scopeLabel(r)}</td>${sc ? `<td class="num tests">${r.ids.length ? SC.mentionsOf(sc.byId, r.ids).test : ""}</td>` : ""}</tr>`).join("")
+    <td>${esc(r.name)}</td><td>${esc(r.cap)}</td><td class="num">${r.scenarioCount}</td><td>${scopeLabel(r)}</td>${sc ? testCell(r, sc) : ""}</tr>`).join("")
     || `<tr><td colspan="${sc ? 6 : 5}" class="hint">Nothing matches.</td></tr>`;
   $("rqdocs").innerHTML = docs.length
     ? `<h3>Also mentioned in</h3><ul class="plain">${docs.map((p) => `<li><a data-go="${esc(fileUrl(p))}">${esc(p)}</a></li>`).join("")}</ul>` : "";
+}
+
+// the Test files cell: the count, amber at 0, and a link that opens the card with its file list
+function testCell(r, sc) {
+  if (!r.ids.length) return `<td class="num tests"></td>`;
+  const n = SC.mentionsOf(sc.byId, r.ids).test;
+  return `<td class="num tests"><a class="tcount ${n ? "" : "none"}" data-go="${esc(fileUrl(r.path, r.index) + "&m=1")}" title="Show the files that mention ${esc(r.ids.join(" or "))}">${n}</a></td>`;
 }
 
 function viewReqs() {
@@ -1021,9 +1046,10 @@ function viewReqs() {
       <select id="rqcap"><option value="">All capabilities</option>${caps.map((c) => `<option ${c === rq.cap ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
       ${[["current", "Current"], ["flight", "In progress"], ["archive", "Archived"]].map(([k, l]) =>
         `<label><input type="checkbox" data-scope="${k}" ${rq.scope[k] ? "checked" : ""}> ${l}</label>`).join("")}
+      ${activeScan() ? `<label title="Only requirements with an ID that no test file mentions, from the last code scan"><input type="checkbox" id="rqnotest" ${rq.notest ? "checked" : ""}> No test</label>` : ""}
       <span id="rqcount" class="meta"></span>
     </div>
-    <table class="rtable reqtab"><thead><tr><th>ID</th><th>Requirement</th><th>Capability</th><th>Scen.</th><th>Where</th>${activeScan() ? `<th title="Test files that mention the ID, from the last code scan">Tests</th>` : ""}</tr></thead><tbody id="rqbody"></tbody></table>
+    <table class="rtable reqtab"><thead><tr><th>ID</th><th>Requirement</th><th>Capability</th><th>Scen.</th><th>Where</th>${activeScan() ? `<th title="Test files that mention the ID, from the last code scan">Test files</th>` : ""}</tr></thead><tbody id="rqbody"></tbody></table>
     <div id="rqdocs"></div>`);
   renderReqTable();
   $("rqq").focus();
@@ -1031,7 +1057,7 @@ function viewReqs() {
 
 // ----- spec file (requirement cards, structured editing)
 
-function viewFile(path, focus) {
+function viewFile(path, focus, mentions) {
   const f = files.get(path);
   if (!/(^|\/)spec\.md$/.test(path)) {
     const chips = /tasks\.md$/.test(path) ? (() => { const t = P.parseTasks(f.text); return `<div class="stats"><span class="chip ${t.total && t.done === t.total ? "done" : ""}">${t.done} / ${t.total} tasks done</span></div>`; })() : "";
@@ -1052,7 +1078,7 @@ function viewFile(path, focus) {
         <p><button id="addreq">+ Add requirement</button></p>
       </div>
       <aside class="toc"><b>${reqs.length} requirements</b>
-        ${reqs.map((r) => `<a data-jump="r${r.index}">${r.ids.length ? `<span class="id">${esc(r.ids.join(" "))}</span> ` : ""}${esc(trunc(r.name, 60))}</a>`).join("")}
+        ${reqs.map((r) => `<a data-jump="r${r.index}">${tocDot(r)}${r.ids.length ? `<span class="id">${esc(r.ids.join(" "))}</span> ` : ""}${esc(trunc(r.name, 60))}</a>`).join("")}
       </aside>
     </div>`, path);
   kb.cur = focus != null ? +focus : -1;
@@ -1067,7 +1093,16 @@ function viewFile(path, focus) {
   if (focus != null) {
     const el = $("r" + focus);
     if (el) { el.scrollIntoView({ block: "start" }); el.classList.add("flash"); }
+    if (mentions) showMentions(focus);
   }
+}
+
+// in the list beside a spec, after a scan: green when a test file mentions the requirement, amber when none does
+function tocDot(r) {
+  const sc = activeScan();
+  if (!sc || !r.ids.length) return "";
+  const ok = SC.isTested(sc.byId, r.ids);
+  return `<i class="tdot ${ok ? "ok" : "none"}" role="img" aria-label="${ok ? "A test mentions it" : "No test mentions it"}" title="${ok ? "A test mentions it" : "No test mentions it"} (last code scan)"></i>`;
 }
 
 // scenarios as a list or as GIVEN/WHEN/THEN columns (remembered)
@@ -1107,6 +1142,14 @@ const SC = window.SpecScan;
 const activeScan = () => (activeSrc() ? scans.get(activeSrc().key) : null);
 // SC-12 the IDs a source holds: its main specs and its open changes (archived deltas are history)
 const scanIds = () => [...new Set(idx.reqs.filter((r) => r.scope !== "archive").flatMap((r) => r.ids))];
+// SC-09 the last scan of each source is kept in IndexedDB, under the picked folder's name and the source,
+// and read back when the folder is opened or reloaded, marked as saved until the next scan
+const scanKey = (dir, x) => `scan:${dir.name}:${x.key}`;
+async function savedScans(dir, list) {
+  const out = new Map();
+  for (const x of list) { const sc = SC.unpackScan(await idb.get(scanKey(dir, x))); if (sc) out.set(x.key, sc); }
+  return out;
+}
 async function runScan() {
   const x = activeSrc();
   if (!x || !x.parent) return;   // SC-13 the folder that holds this source's openspec folder; none when the openspec folder itself was picked
@@ -1114,7 +1157,9 @@ async function runScan() {
   await busy(true, "Scanning code ...");
   try {
     const res = await SC.scanTree(x.parent, { ids: scanIds(), limits, onProgress: (n) => busy(true, `Scanning code: ${n} files`) });
-    scans.set(x.key, { ...res, at: Date.now(), limits });
+    const sc = { ...res, at: Date.now(), limits };
+    scans.set(x.key, sc);
+    idb.set(SC.packScan(sc), scanKey(rootDir, x));
   } catch (e) {
     $("status").textContent = `Code scan failed: ${e.name}: ${e.message}`;
     console.error(e);
@@ -1133,27 +1178,63 @@ function scanBar() {
   const mb = (b) => Math.round(b / 1048576) + " MB";
   const stop = sc && sc.stopped ? `<span class="scanstop" role="status">Stopped at ${sc.stopped === "files" ? sc.limits.files.toLocaleString("en") + " files" : mb(sc.limits.bytes) + " read"}: the rest of the folder was not read.</span>` : "";
   const info = sc
-    ? `<span class="meta">Scanned ${esc(L.ago(sc.at, Date.now()))} · ${sc.files.toLocaleString("en")} files in <code>${esc(scanPath(x))}</code>${sc.skippedLarge ? ` · ${sc.skippedLarge} file${sc.skippedLarge === 1 ? "" : "s"} over 1 MB skipped` : ""}${sc.unreadable ? ` · ${sc.unreadable} file${sc.unreadable === 1 ? "" : "s"} could not be read` : ""}. A mention is not proof that a scenario is covered.</span>`
+    ? `<span class="meta">Scanned ${esc(L.ago(sc.at, Date.now()))}${sc.saved ? ", kept from before the folder was last opened: files changed since then are not shown until you scan again" : ""} · ${sc.files.toLocaleString("en")} files in <code>${esc(scanPath(x))}</code>${sc.skippedLarge ? ` · ${sc.skippedLarge} file${sc.skippedLarge === 1 ? "" : "s"} over 1 MB skipped` : ""}${sc.unreadable ? ` · ${sc.unreadable} file${sc.unreadable === 1 ? "" : "s"} could not be read` : ""}. A mention is not proof that a scenario is covered.</span>`
     : `<span class="meta">Find which tests, code and docs in <code>${esc(scanPath(x))}</code> mention each requirement ID. Reads only; nothing is written or sent.</span>`;
   return `<div class="scanbar"><button type="button" data-scan>${sc ? "Scan again" : "Scan code"}</button>${info}${stop}</div>`;
 }
 // SC-10 on a requirement card: the files that mention its IDs, after a scan
+// on a requirement card's header: what the last scan found, in a few words; a click opens the list below
+function testChip(r) {
+  const sc = activeScan();
+  if (!sc || !r.ids.length) return "";
+  const c = SC.mentionChip(SC.mentionsOf(sc.byId, r.ids));
+  const why = c.tested ? `From the last code scan: the files that mention ${r.ids.join(" or ")}.` : SC.noTestHint(r.ids);
+  return `<button type="button" class="tchip ${c.tested ? "ok" : "none"}" data-mentions="${r.index}" title="${esc(why)} Click to list them.">${esc(c.label)}</button>`;
+}
+// opens the file list of one card and brings it into view
+function showMentions(i) {
+  const card = $("r" + i); if (!card) return;
+  const d = card.querySelector("details.mentions"), el = d || card.querySelector(".mentions");
+  if (d) d.open = true;
+  if (el) el.scrollIntoView({ block: "nearest" });
+}
 function codeMentions(r) {
   const sc = activeScan();
   if (!sc || !r.ids.length) return "";
   const m = SC.mentionsOf(sc.byId, r.ids);
-  if (!m.list.length) return `<p class="mentions none">No test, code file or doc mentions ${esc(r.ids.join(" or "))}.</p>`;
-  const order = { test: 0, code: 1, docs: 2 }, word = { test: "test", code: "code", docs: "doc" };
-  const rows = [...m.list].sort((a, b) => order[a.kind] - order[b.kind] || a.path.localeCompare(b.path) || a.line - b.line)
-    .map((x) => `<li><span class="mk ${x.kind}">${word[x.kind]}</span><code class="mp">${esc(x.path)}:${x.line}</code><span class="ml">${esc(x.text)}</span></li>`).join("");
-  return `<details class="mentions"><summary>Mentioned in ${esc(SC.mentionText(m))}</summary><ul>${rows}</ul></details>`;
+  // why a test the reader knows of is not counted: one line, the steps on a click
+  const hint = m.test ? "" : `<details class="tnote"><summary>Why no test?</summary><ul>${SC.testSteps(r.ids).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
+  if (!m.list.length) return `<div class="mentions none"><p>No test, code file or doc mentions ${esc(r.ids.join(" or "))}.</p>${hint}</div>`;
+  // SC-22 one row per file, its lines below: the words without comment or string marks, each ID marked, the line itself on hover
+  // the IDs marked; in Markdown also **bold** and `code`, all from text pieces, each escaped
+  const piece = (p) => { let h = esc(p.t); if (p.id) h = `<mark>${h}</mark>`; if (p.code) h = `<code>${h}</code>`; if (p.b) h = `<b>${h}</b>`; return h; };
+  const marked = (t, path) => SC.lineParts(t, r.ids, SC.isMarkdown(path)).map(piece).join("");
+  const line = (x) => `<li${x.clean !== undefined ? ` title="${esc(x.text)}"` : ""}><span class="mln">${x.line}</span><span class="ml">${marked(x.clean !== undefined ? x.clean : x.text, x.path)}</span></li>`;
+  // SC-22 a section per kind, so a missing test shows as "Tests (0)"; each file one row (folder dimmed, name bold), a click lists its lines
+  const files = SC.mentionFiles(m.list), heads = { test: "Tests", code: "Code", docs: "Docs" };
+  const svg = (d) => `<svg class="micon" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const icons = { test: svg("M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 14h9"), code: svg("M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"), docs: svg("M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6") };
+  const row = ({ path, kind, lines: ls }) => {
+    const cut = path.lastIndexOf("/") + 1, n = ls.length;
+    const ext = (/\.([A-Za-z0-9]{1,6})$/.exec(path) || [])[1] || "";
+    return `<li class="mfile" data-kind="${kind}" data-path="${esc(path)}"><details><summary><span class="mext">${esc(ext.toLowerCase() || "file")}</span>`
+      + `<span class="mpath"><span class="mname">${esc(path.slice(cut))}</span> <span class="mdir">${esc(path.slice(0, cut))}</span></span>`
+      + `<span class="mcount">${n} line${n === 1 ? "" : "s"}</span></summary>`
+      + `<ol class="mlines">${ls.map(line).join("")}</ol></details></li>`;
+  };
+  const sections = ["test", "code", "docs"].map((k) => {
+    const mine = files.filter((f) => f.kind === k);
+    return `<section class="mkind ${k}${mine.length ? "" : " empty"}"><h5>${icons[k]}<span class="mhead">${heads[k]}</span><span class="mnum">${mine.length}</span></h5>`
+      + (mine.length ? `<ul class="mfiles">${mine.map(row).join("")}</ul>` : `<p class="mnone">None</p>`) + `</section>`;
+  }).join("");
+  return `<details class="mentions"><summary>Mentioned in ${esc(SC.mentionText(m))}</summary><div class="mgrid">${sections}</div></details>${hint}`;
 }
 
 function reqCard(r) {
   const touched = r.touchedBy.map((t) => `<a class="badge" data-go="/c/${enc(t.change)}">${t.kind || "changed"} by ${esc(t.change)}</a>`).join("");
   return `<section class="req" id="r${r.index}" data-i="${r.index}">
     <header><span class="ids">${idTags(r.ids)}</span>
-      <h3>${inline(r.name)}</h3>${kindChip(r.kind)}<span class="tools"><button class="mini" data-copy="${r.index}" title="Copy a link to this requirement">Copy link</button><button class="mini" data-print="${r.index}" title="Print this requirement (p)">Print</button><button class="mini" data-edit="${r.index}">Edit</button></span></header>
+      <h3>${inline(r.name)}</h3>${kindChip(r.kind)}${testChip(r)}<span class="tools"><button class="mini" data-copy="${r.index}" title="Copy a link to this requirement">Copy link</button><button class="mini" data-print="${r.index}" title="Print this requirement (p)">Print</button><button class="mini" data-edit="${r.index}">Edit</button></span></header>
     ${r.body ? `<div class="stmt">${mdHtml(r.body)}</div>` : ""}
     ${touched ? `<div class="touched">${touched}</div>` : ""}
     ${mentionedIn(r)}
@@ -1287,6 +1368,8 @@ document.addEventListener("click", (e) => {
   const t = e.target;
   if (t.closest("a.codelink")) return;   // RL-05 the search icon opens its own tab; it must not also open the row it sits in
   if (t.closest("[data-scan]")) { runScan(); return; }
+  if (t.closest("[data-mentions]")) { showMentions(t.closest("[data-mentions]").dataset.mentions); return; }
+  if (t.closest("[data-openchk]")) { const d = $("chk-" + t.closest("[data-openchk]").dataset.openchk); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } return; }
   const fm = t.closest("[data-fmode]"); if (fm) { setFocusMode(fm.dataset.fmode === "1"); return; }
   const fp = t.closest("[data-fpin]"); if (fp) { setFocus(focusChange() && focusChange().name === fp.dataset.fpin ? "none" : fp.dataset.fpin); return; }
   const fk = t.closest("[data-fpick]"); if (fk) { setFocus(fk.dataset.fpick); return; }
@@ -1332,6 +1415,7 @@ document.addEventListener("change", (e) => {
   if (e.target.dataset && e.target.dataset.task !== undefined) { toggleTask(e.target); return; }
   if (e.target.id === "fsel") { setFocus(e.target.value); return; }
   if (e.target.id === "rqcap") { rq.cap = e.target.value; renderReqTable(); }
+  if (e.target.id === "rqnotest") { rq.notest = e.target.checked; renderReqTable(); }
   if (e.target.dataset && e.target.dataset.scope) { rq.scope[e.target.dataset.scope] = e.target.checked; renderReqTable(); renderTree(); }
 });
 
