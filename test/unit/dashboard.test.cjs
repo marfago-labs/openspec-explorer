@@ -113,3 +113,45 @@ test("findings: files with a lone CR are a warning that names each file and open
   assert.deepEqual(find(D.findings(index({ "specs/s/spec.md": spec("s", [req("AB-1 One")]) })), "stray-cr").items, []);
   assert.deepEqual(find(D.findings({ ...idx, strayCR: undefined }), "stray-cr").items, [], "an index without the list has no items");
 });
+
+// ----- SC-19 the "With a test" tile
+const tileHtml = (label, value, sub) => `[${label}|${value}|${sub || ""}]`;
+const scanOf = (obj) => ({ byId: new Map(Object.entries(obj).map(([id, kinds]) => [id, kinds.map((kind) => ({ path: id + "." + kind, line: 1, text: "", kind }))])) });
+
+test("SC-19 testStats: main-spec requirements with an ID, split into tested and untested by test files only", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 Tested"), req("AB-2 Only code"), req("AB-3 Nothing"), req("No id here")]),
+    "changes/c/specs/s/spec.md": "# d\n\n" + delta({ ADDED: [req("AB-9 Draft")] }) });
+  const t = D.testStats(idx, scanOf({ "AB-1": ["test", "code"], "AB-2": ["code", "docs"], "AB-9": ["test"] }));
+  assert.equal(t.scanned, true);
+  assert.equal(t.withId, 3, "drafts in open changes are not counted");
+  assert.equal(t.noId, 1);
+  assert.equal(t.tested, 1);
+  assert.deepEqual(t.untested.map((r) => r.ids[0]), ["AB-2", "AB-3"]);
+});
+test("SC-19 testStats: without a scan nothing is called tested or untested", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 One"), req("AB-2 Two")]) });
+  for (const scan of [undefined, null, {}]) assert.deepEqual(D.testStats(idx, scan), { scanned: false, withId: 2, noId: 0, tested: 0, untested: [] });
+});
+test("SC-19 testStats agrees with the no-test check of the health list", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 Kept"), req("AB-2 Other")]),
+    "changes/c/specs/s/spec.md": "# d\n\n" + delta({ REMOVED: [req("AB-1 Kept")] }) });
+  const scan = scanOf({ "AB-2": ["test"] });
+  assert.deepEqual(labels(find(D.findings(idx, { scan }), "no-test")), D.testStats(idx, scan).untested.map((r) => `${r.ids.join(" ")} ${r.name}`));
+});
+test("SC-19 testTile: before a scan it says how to find out; after, how many and a link to the ones with no test", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 Tested"), req("AB-2 Not")]) });
+  assert.equal(D.testTile(idx, null, tileHtml), "[With a test|–|Press <b>Scan code</b> above to see which requirements a test mentions.]");
+  assert.equal(D.testTile(idx, scanOf({ "AB-1": ["test"] }), tileHtml), `[With a test|1 of 2|<a data-openchk="no-test">1 with no test</a>]`);
+  assert.equal(D.testTile(idx, scanOf({ "AB-1": ["test"], "AB-2": ["test"] }), tileHtml), "[With a test|2 of 2|every one with an ID]");
+});
+test("SC-19 testTile: with no ID in the main specs there is nothing to look for, scan or not", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("Plain title")]) });
+  for (const scan of [null, scanOf({})]) assert.equal(D.testTile(idx, scan, tileHtml), "[With a test|–|No requirement in the main specs has an ID to look for.]");
+});
+test("SC-19 build: the tile sits with the others, and every health check has an anchor the tile can open", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 Not")]) });
+  const html = D.build(idx, { esc: (s) => String(s), enc: encodeURIComponent, cfg: { scan: scanOf({}) } });
+  assert.match(html, /<div class="tl">With a test<\/div><div class="tv">0 of 1<\/div>/);
+  assert.match(html, /id="chk-no-test"/);
+  assert.match(html, /id="chk-no-scenario"/);
+});
