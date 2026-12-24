@@ -11,7 +11,7 @@ Feature: Opening an OpenSpec folder
     Given a browser window 320 pixels wide
     When I open the viewer without picking a folder
     Then I see "Your files stay on this computer"
-    And I see "sends nothing anywhere"
+    And I see "never sends them anywhere"
 
   Scenario: The overview summarises the folder
     Given the example folder

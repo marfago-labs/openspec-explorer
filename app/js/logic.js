@@ -154,6 +154,23 @@
       detail: `Not a release: built at tag ${build.tag}, but the page says ${v}${on}${at}.${dirty}` };
     return { release: false, kind: "preview", label: `${v} (${build.commit || "unknown"})`, detail: `Not a release: built${on}${at}.${dirty}` };
   }
+  // A different build on the server, for the "new version" notice. text: js/build.js as the server has it now.
+  // Gives the served build when its commit differs from this page's, else null. A copy run from local files has no
+  // commit and is never compared.
+  function parseBuild(text) {
+    const m = String(text || "").match(/^const APP_BUILD = (.*);[ \t]*$/m);
+    if (!m) return null;
+    try { const b = JSON.parse(m[1]); return b && typeof b === "object" && typeof b.commit === "string" && b.commit ? b : null; } catch { return null; }
+  }
+  function newerBuild(current, text) {
+    if (!current || !current.commit) return null;
+    const served = parseBuild(text);
+    return served && served.commit !== current.commit ? served : null;
+  }
+  // The served build's version as the page would show it: "0.3.0", or "0.2.0+4 (abc1234)" between releases.
+  function buildLabel(build) {
+    return build.tag ? versionInfo(build.tag.replace(/^v/, ""), build).label : build.commit;
+  }
   // Links in the help dialog. The changelog is the one this copy was built from: the release tag, the commit of a
   // build between releases, or main for local files (which commit they hold is not known).
   const REPO = "https://github.com/marfago-labs/openspec-explorer";
@@ -167,6 +184,6 @@
       { id: "issues", label: "Report a problem", url: REPO + "/issues" },
     ];
   }
-  const api = { REPO, projectLinks, versionInfo, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  const api = { REPO, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

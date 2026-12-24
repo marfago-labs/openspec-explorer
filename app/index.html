@@ -39,7 +39,7 @@
       <button id="save" class="primary" hidden>Save</button>
       <button id="cancel" hidden>Cancel</button>
     </div>
-    <div id="content"><p class="hint" id="private">Your files stay on this computer. The page reads and writes them in your browser and sends nothing anywhere.</p><p class="hint startver" id="startver"></p></div>
+    <div id="content"><p class="hint" id="private">Your files stay on this computer. The page reads and writes them in your browser and never sends them anywhere.</p><p class="hint startver" id="startver"></p></div>
     <textarea id="editor" hidden spellcheck="false"></textarea>
   </main>
 </div>
@@ -107,6 +107,11 @@
     <div class="row"><button id="set-reset" type="button">Reset to defaults</button><span class="grow"></span><button id="set-save" type="button" class="primary">Save</button><button id="set-cancel" type="button">Cancel</button></div></div>
 </div></div>
 <div id="palette" hidden><div class="pbox"><input id="pq" type="search" placeholder="Jump to a requirement, spec or change…" autocomplete="off"><ul id="pl"></ul><div class="pfoot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div></div>
+<div id="updatebar" role="status" hidden>
+  <span>A new version of OpenSpec Explorer is available: <b id="updatever"></b></span>
+  <button id="updatereload" class="primary">Reload page</button>
+  <button id="updatelater" title="Hide this until the next new version">Later</button>
+</div>
 <script src="js/version.js"></script>
 <script src="js/build.js"></script>
 <script src="js/parse.js"></script>

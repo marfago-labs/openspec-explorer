@@ -8,10 +8,11 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 
 - The start screen and the help dialog say whether this copy is a release (`0.2.0`), a build between releases (`0.2.0+3 (abc1234)`, marked "not a release"), or local files (`0.2.0 (local files)`).
 - The help dialog links to the source code, the README, the changelog of this copy (at its release tag, or its commit between releases) and the issue tracker.
-- The start screen says that your files stay on this computer and that nothing is sent anywhere.
+- The start screen says that your files stay on this computer and are never sent anywhere.
 - The Dashboard lists Markdown files that contain a carriage return on its own inside a line.
 - The requirement list beside a spec marks the last requirements when the page is scrolled to the bottom, and the one picked in the list. `j` and `k` go on from the picked requirement.
-- The hosted copy counts visits with Cloudflare Web Analytics: no cookies, and the address is sent without the part after `#` or `?`. The npm package does not include it.
+- The hosted copy counts visits with Cloudflare Web Analytics: no cookies, and the address is sent without the part after `#` or `?`. Its start screen and help dialog say so. The npm package does not include it.
+- When a new version is published, an open page says so and offers "Reload page" or "Later". It never reloads by itself, so an open folder and unsaved edits are not lost. It checks every half hour, and when the tab is shown again after ten minutes or more.
 
 ### Fixed
 

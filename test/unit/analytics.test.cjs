@@ -47,3 +47,14 @@ test("the hosted-copy workflow adds it only when the repository variable is set"
   const rel = fs.readFileSync(path.join(root, ".github", "workflows", "release.yml"), "utf8");
   assert.ok(!rel.includes("add-analytics"), "the npm release never gets it");
 });
+
+test("addAnalytics tells visitors, on the start screen and in the help dialog", async () => {
+  const { addAnalytics, NOTICE, ABOUT } = await tool();
+  const out = addAnalytics(html, TOKEN);
+  assert.equal(out.split(NOTICE).length - 1, 2);
+  assert.match(out, /id="startver"><\/p><p class="hint visits" id="visits">/);
+  assert.match(out, /id="applinks"><\/p>\s*<p class="help appver visits" id="helpvisits">/);
+  assert.ok(NOTICE.includes(`<a href="${ABOUT}" target="_blank" rel="noopener noreferrer">`));
+  assert.match(NOTICE, /no cookies/);
+  assert.ok(!html.includes(NOTICE), "the committed page does not claim to count visits");
+});

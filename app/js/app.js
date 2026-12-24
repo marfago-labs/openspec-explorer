@@ -1674,6 +1674,35 @@ $("startver").textContent = `OpenSpec Explorer ${ver.label}` + (ver.kind === "pr
 $("startver").title = ver.detail;
 $("applinks").innerHTML = L.projectLinks(typeof APP_VERSION === "string" ? APP_VERSION : "", typeof APP_BUILD === "object" ? APP_BUILD : null)
   .map((l) => `<a data-link="${l.id}" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(" · ");
+// A new version on the server: say so, and let the user reload when it suits them, so an open folder and unsaved edits
+// are never lost to an update. Checked every half hour while the tab is shown, and when it is shown again after ten
+// minutes or more. A copy run from local files is never checked. Offline, the check fails quietly.
+const BUILD = typeof APP_BUILD === "object" ? APP_BUILD : null;
+const UPDATE_EVERY = 30 * 60 * 1000, UPDATE_AFTER_AWAY = 10 * 60 * 1000;
+let updateCheckedAt = Date.now(), updateDismissed = "";
+async function checkForUpdate() {
+  updateCheckedAt = Date.now();
+  let text;
+  try {
+    const res = await fetch("js/build.js", { cache: "no-store" });
+    if (!res.ok) return;
+    text = await res.text();
+  } catch { return; }
+  const next = L.newerBuild(BUILD, text);
+  if (!next || next.commit === updateDismissed) return;
+  $("updatever").textContent = L.buildLabel(next);
+  $("updatebar").dataset.commit = next.commit;
+  $("updatebar").hidden = false;
+}
+if (BUILD && BUILD.commit) {
+  setInterval(() => { if (document.visibilityState === "visible") checkForUpdate(); }, UPDATE_EVERY);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && Date.now() - updateCheckedAt >= UPDATE_AFTER_AWAY) checkForUpdate();
+  });
+}
+$("updatereload").onclick = () => location.reload();   // unsaved edits still ask first (beforeunload)
+$("updatelater").onclick = () => { updateDismissed = $("updatebar").dataset.commit; $("updatebar").hidden = true; };
+
 // Offline copy and "Install app" (sw.js). Network first, so a reload always shows the newest files when online.
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("sw.js").catch(() => { /* the viewer works without it */ });

@@ -212,6 +212,7 @@ ul.tasks input[type=checkbox]:not(:disabled) { cursor: pointer; }
 .helpbox .appver { margin: 14px 0 0; text-align: right; }
 .helpbox .appdetail { margin: 2px 0 0; font-size: 12px; }
 .helpbox .applinks { margin: 6px 0 0; font-size: 12px; }
+.helpbox .visits { margin: 6px 0 0; font-size: 12px; color: var(--ink-2); }   /* hosted copy only: tools/add-analytics.mjs */
 .verkind { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--mod-ink); font-size: 12px; font-weight: 500; }
 .startver { margin-top: 4px; font-size: 12px; }
 .keys h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
@@ -587,3 +588,8 @@ h1 small { font-size: 18px; color: var(--ink-2); font-weight: 400; margin-left: 
 .mentions .mp { font-size: 12px; overflow-wrap: anywhere; }
 .mentions .ml { font: 12px ui-monospace, monospace; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .mentions li { grid-template-columns: auto minmax(0, 1fr); } .mentions .ml { grid-column: 1 / -1; } }
+
+/* A new version on the server: a quiet notice in the corner, never a forced reload */
+#updatebar { position: fixed; z-index: 35; right: 16px; bottom: 16px; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; box-shadow: var(--shadow); font-size: 14px; }
+#updatebar span { margin-right: 4px; }
+@media (max-width: 600px) { #updatebar { left: 16px; flex-wrap: wrap; } #updatebar span { flex-basis: 100%; } }

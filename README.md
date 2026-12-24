@@ -2,7 +2,7 @@
 
 A viewer and editor for an [OpenSpec](https://github.com/Fission-AI/OpenSpec) folder that runs entirely in the browser: plain HTML, CSS and JavaScript, with no build step and no runtime dependencies. It traces requirements to the tests and code that mention them, checks spec health, and compares branches.
 
-**Your files never leave your computer:** the viewer reads and writes them in the browser and sends nothing anywhere.
+**Your files never leave your computer:** the viewer reads and writes them in the browser and never sends them anywhere.
 
 OpenSpec Explorer is an independent project, not affiliated with or endorsed by Fission AI or the OpenSpec project.
 
@@ -195,7 +195,7 @@ Open an issue at <https://github.com/marfago-labs/openspec-explorer/issues> and 
 - the steps you took, what you expected, and what happened;
 - if you can, a small OpenSpec folder that shows the problem, with nothing private in it.
 
-The viewer sends nothing anywhere by itself.
+The viewer sends no error reports by itself. Only the hosted copy sends anything: a count of visits (see Quick start).
 
 ## Licence
 

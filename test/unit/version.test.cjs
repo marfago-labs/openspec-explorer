@@ -116,3 +116,30 @@ test("projectLinks: source, README, changelog of this very copy, issues", () => 
 test("the changelog the help dialog links to exists", () => {
   assert.ok(fs.existsSync(path.join(root, "CHANGELOG.md")));
 });
+
+// The "new version" notice: the page compares its own build with js/build.js as the server has it now.
+const served = (b) => `// comment\nconst APP_BUILD = ${JSON.stringify(b)};\n`;
+test("parseBuild reads a stamped build.js and nothing else", async () => {
+  const { buildLine } = await stamp();
+  const b = { tag: "v0.3.0", ahead: 0, commit: "def5678", date: "2026-12-30" };
+  assert.deepEqual(L.parseBuild(buildLine(b)), b);   // the same line the workflows write
+  assert.deepEqual(L.parseBuild(served(b).replace(/\n/g, "\r\n")), b);
+  assert.equal(L.parseBuild(fs.readFileSync(path.join(root, "app", "js", "build.js"), "utf8")), null);   // committed: null
+  for (const bad of ["", "<!DOCTYPE html><title>404</title>", "const APP_BUILD = {oops};", served({ tag: "v0.3.0" }), served({ commit: "" })]) {
+    assert.equal(L.parseBuild(bad), null, bad);
+  }
+});
+test("newerBuild: only a different commit counts, and a copy run from local files is never compared", () => {
+  const mine = { tag: "v0.2.0", ahead: 3, commit: "abc1234", date: "2026-12-24" };
+  assert.equal(L.newerBuild(mine, served(mine)), null);
+  assert.equal(L.newerBuild(mine, served({ ...mine, date: "2026-12-25" })), null);
+  assert.deepEqual(L.newerBuild(mine, served({ tag: "v0.3.0", ahead: 0, commit: "def5678" })), { tag: "v0.3.0", ahead: 0, commit: "def5678" });
+  assert.equal(L.newerBuild(mine, "offline page"), null);
+  assert.equal(L.newerBuild(null, served(mine)), null);
+  assert.equal(L.newerBuild({ tag: null, ahead: null, commit: "" }, served(mine)), null);
+});
+test("buildLabel names the served version as the page would show it", () => {
+  assert.equal(L.buildLabel({ tag: "v0.3.0", ahead: 0, commit: "def5678" }), "0.3.0");
+  assert.equal(L.buildLabel({ tag: "v0.2.0", ahead: 4, commit: "def5678" }), "0.2.0+4 (def5678)");
+  assert.equal(L.buildLabel({ tag: null, ahead: null, commit: "def5678" }), "def5678");
+});

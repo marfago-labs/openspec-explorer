@@ -10,8 +10,14 @@ import { fileURLToPath } from "node:url";
 
 export const BEACON = "https://static.cloudflareinsights.com/beacon.min.js";
 export const REPORT = "https://cloudflareinsights.com";
+export const ABOUT = "https://www.cloudflare.com/web-analytics/";
 
-// Allows the script and where it reports, and loads it at the end of <head>.
+// What visitors are told, at the foot of the start screen and of the help dialog.
+export const NOTICE = `Visits to this hosted copy are counted with <a href="${ABOUT}" target="_blank" rel="noopener noreferrer">Cloudflare Web Analytics</a>: no cookies, and nothing from your folder is sent.`;
+const START = '<p class="hint startver" id="startver"></p>';
+const HELP = '<p class="help appver applinks" id="applinks"></p>';
+
+// Allows the script and where it reports, loads it at the end of <head>, and says so on the page.
 // spa: false counts page loads only, not moves between pages of the viewer.
 export function addAnalytics(html, token) {
   if (!/^[0-9a-f]{32}$/.test(token || "")) throw new Error("the token must be 32 hex characters");
@@ -19,11 +25,14 @@ export function addAnalytics(html, token) {
   const csp = /(<meta http-equiv="Content-Security-Policy" content=")([^"]+)(">)/;
   if (!csp.test(html)) throw new Error("index.html has no Content-Security-Policy meta tag");
   if (!html.includes("</head>")) throw new Error("index.html has no </head>");
+  for (const at of [START, HELP]) if (!html.includes(at)) throw new Error(`index.html has no ${at}`);
   return html
     .replace(csp, (_, a, policy, b) => a + policy
       .replace(/(script-src [^;]+)/, `$1 ${BEACON}`)
       .replace(/(connect-src [^;]+)/, `$1 ${REPORT}`) + b)
-    .replace("</head>", `<script defer src="${BEACON}" data-cf-beacon='{"token":"${token}","spa":false}'></script>\n</head>`);
+    .replace("</head>", `<script defer src="${BEACON}" data-cf-beacon='{"token":"${token}","spa":false}'></script>\n</head>`)
+    .replace(START, `${START}<p class="hint visits" id="visits">${NOTICE}</p>`)
+    .replace(HELP, `${HELP}\n  <p class="help appver visits" id="helpvisits">${NOTICE}</p>`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
