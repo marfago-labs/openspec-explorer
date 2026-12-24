@@ -422,7 +422,6 @@ function renderTree() {
     `<div class="tfilter">${icon("search")}<input id="tq" type="search" placeholder="Filter the menu…" aria-label="Filter the menu" autocomplete="off" value="${esc(treeQ)}"></div>` +
     `<div class="nviews">` +
     a("/", "Overview", null, "home", "g o") + a("/focus", "Focus", fc ? `${fc.tasks.done}/${fc.tasks.total}` : null, "focus", "g f") +
-    (fc ? `<div class="fbox"><span class="fname">◎ ${esc(shortName(fc))}</span><button data-fmode="${fs ? 0 : 1}" class="mini ${fs ? "primary" : ""}">${fs ? "Scoped: show all" : "Scope to focus"}</button></div>` : "") +
     a("/dashboard", "Dashboard", null, "dashboard", "g d") + a("/pipeline", "Pipeline", active.length, "pipeline", "g p", `${active.length} active change${active.length === 1 ? "" : "s"}, archived not counted`) + a("/timeline", "Timeline", null, "timeline", "g t") +
     a("/compare", "Compare", null, "compare", "g c") + a("/matrix", "Matrix", null, "matrix", "g m") +
     (shownSources().length > 1 ? a("/branches", "Branches", shownSources().length - 1, "branches", "g b", "sources compared with the base, one row each") : "") +   // the base is not a row of its own
@@ -473,9 +472,23 @@ function focusChange() {
 const focusScope = () => { const f = focusMode && focusChange(); return f ? new Set(f.specs.map((s) => s.name)) : null; };
 function setFocus(name) { focusName = name || "none"; localStorage.setItem(FOCUS_KEY, focusName); render(); }
 function setFocusMode(on) { focusMode = on; localStorage.setItem(FOCUSMODE_KEY, on ? "1" : "0"); render(); }
-function scopeBar() {
-  const f = focusChange(), s = focusScope();
-  return s ? `<p class="scopebar">◎ Scoped to the focus <a data-go="/focus"><b>${esc(shortName(f))}</b></a>: showing ${[...s].map(esc).join(", ")} only. <button data-fmode="0">Show everything</button></p>` : "";
+// The focus in the top bar, on every page: its name opens the Focus page, the switch scopes the viewer to its specs.
+// Always there once a folder is open, so it never seems to vanish: with no focus it says why, and opens Focus to pick one.
+function renderFocusChip() {
+  const el = $("fchip"), f = focusChange(), s = focusScope();
+  el.hidden = false;
+  if (!f) {
+    const busy = [...idx.changes.values()].some((c) => !c.archived);
+    const [cls, label, tip] = busy ? ["none", "No focus", "No focus change. Open Focus to pick the change you are working on."]
+      : ["empty", "No change in progress", "Every change in this folder is archived, so there is nothing to focus on."];
+    el.className = cls;
+    el.innerHTML = `<a class="fcname" data-go="/focus" title="${tip}" aria-label="${label}"><span aria-hidden="true">◎</span><span class="lbl">${label}</span></a>`;
+    return;
+  }
+  el.className = "";
+  const what = s ? `Showing only ${[...s].join(", ") || "no spec"}. Click to show everything.` : "Click to show only this change's specs in the menu, Requirements and Matrix.";
+  el.innerHTML = `<a class="fcname" data-go="/focus" title="Focus: ${esc(f.name)}. Open the Focus page"><span aria-hidden="true">◎</span><span class="lbl">${esc(shortName(f))}</span></a>`
+    + `<button type="button" class="fswitch${s ? " on" : ""}" role="switch" aria-checked="${s ? "true" : "false"}" aria-label="Scope to the focus" data-fmode="${s ? 0 : 1}" title="${esc(what)}"><i aria-hidden="true"></i><span class="lbl">${s ? "Scoped" : "All"}</span></button>`;
 }
 const ago = (ms) => L.ago(ms, Date.now());
 
@@ -838,7 +851,7 @@ function viewMatrix(params) {
     summary = `${names.length} specs · ${busy.length ? `${busy.length} touched by 2 or more changes in progress: ${busy.map(esc).join(", ")}` : "none touched by 2 or more changes in progress"}`;
     legend = Object.values(SPEC_STATE).map((s) => `<span class="lg"><span class="ic">${s.icon}</span> ${s.label}</span>`).join(" ") + ` <span class="lg">· not touched</span>`;
   }
-  setView(`<h1>Matrix</h1>${scopeBar()}${tabs}<p class="meta">${summary}</p>${filters}<p class="mlegend">${legend}</p>
+  setView(`<h1>Matrix</h1>${tabs}<p class="meta">${summary}</p>${filters}<p class="mlegend">${legend}</p>
     <div class="mwrap"><table class="mxt">${head}<tbody>${body}</tbody></table></div>
     <p class="hint">Changes run oldest to newest. Click a row to open it, a cell to open what that change did.</p>`);
   const nav = () => go(url({ cap: $("mcap").value, f: $("mflt").value }));
@@ -895,6 +908,7 @@ function render() {
   navToggle(false);
   const { parts, params } = parseHash();
   renderTree();
+  renderFocusChip();
   if (parts[0] === "reqs") viewReqs();
   else if (parts[0] === "pipeline") viewPipeline();
   else if (parts[0] === "timeline") viewTimeline();
@@ -1001,7 +1015,7 @@ function renderReqTable() {
 
 function viewReqs() {
   const caps = [...new Set(idx.reqs.map((r) => r.cap))].sort();
-  setView(`<h1>Requirements</h1>${scopeBar()}${scanBar()}
+  setView(`<h1>Requirements</h1>${scanBar()}
     <div class="filters">
       <input id="rqq" type="search" placeholder="Search titles, statements, scenarios, IDs (REQ-12, ADR 0021 ...)" value="${esc(rq.q)}">
       <select id="rqcap"><option value="">All capabilities</option>${caps.map((c) => `<option ${c === rq.cap ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>

@@ -14,6 +14,10 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 - The hosted copy counts visits with Cloudflare Web Analytics: no cookies, and the address is sent without the part after `#` or `?`. Its start screen and help dialog say so. The npm package does not include it.
 - When a new version is published, an open page says so and offers "Reload page" or "Later". It never reloads by itself, so an open folder and unsaved edits are not lost. It checks every half hour, and when the tab is shown again after ten minutes or more.
 
+### Changed
+
+- The focus change and its scope switch are in the top bar, on every page, instead of in the menu. With no focus it says "No focus" and opens Focus to pick one; with every change archived it says "No change in progress". On a phone the switch stays and the name folds into the mark. The menu box and the "Scoped to the focus" line at the top of Requirements and Matrix are gone.
+
 ### Fixed
 
 - A carriage return on its own inside a line counts as a line break, as in Markdown, both in the parser and on the page. A requirement title that holds one is no longer lost, and a task list shows every task it counts.
