@@ -24,7 +24,7 @@ Then("the focus page is about {string}", async function (name) {
   await this.eventually(async () => assert.ok((await this.page.locator("#content h1").innerText()).includes(name)));
 });
 When("I scope the viewer to the focus", async function () {
-  await this.page.locator("#tree [data-fmode='1']").click();
+  await this.page.locator("#fchip [data-fmode='1']").click();
 });
 
 // ----- the menu
@@ -57,7 +57,7 @@ When("I click the scope hint's link", async function () {
   await this.page.locator("#tree .scopehint a").click();
 });
 When("I show everything again", async function () {
-  await this.page.locator("#tree [data-fmode='0']").click();
+  await this.page.locator("#fchip [data-fmode='0']").click();
 });
 
 Then("the menu count of {string} matches the rows listed", async function (label) {
