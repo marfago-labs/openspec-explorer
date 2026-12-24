@@ -11,6 +11,7 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 - The start screen says that your files stay on this computer and that nothing is sent anywhere.
 - The Dashboard lists Markdown files that contain a carriage return on its own inside a line.
 - The requirement list beside a spec marks the last requirements when the page is scrolled to the bottom, and the one picked in the list. `j` and `k` go on from the picked requirement.
+- The hosted copy counts visits with Cloudflare Web Analytics: no cookies, and the address is sent without the part after `#` or `?`. The npm package does not include it.
 
 ### Fixed
 

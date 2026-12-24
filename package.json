@@ -28,7 +28,7 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "test": "npm run test:unit && npm run test:roundtrip && npm run test:bdd",
-    "test:unit": "node --test test/unit/parse.test.cjs test/unit/logic.test.cjs test/unit/dashboard.test.cjs test/unit/sources.test.cjs test/unit/branches.test.cjs test/unit/scan.test.cjs test/unit/serve.test.cjs test/unit/cli.test.cjs test/unit/pwa.test.cjs test/unit/package.test.cjs test/unit/changelog.test.cjs test/unit/security.test.cjs test/unit/version.test.cjs",
+    "test:unit": "node --test test/unit/parse.test.cjs test/unit/logic.test.cjs test/unit/dashboard.test.cjs test/unit/sources.test.cjs test/unit/branches.test.cjs test/unit/scan.test.cjs test/unit/serve.test.cjs test/unit/cli.test.cjs test/unit/pwa.test.cjs test/unit/package.test.cjs test/unit/changelog.test.cjs test/unit/security.test.cjs test/unit/version.test.cjs test/unit/analytics.test.cjs",
     "test:roundtrip": "node test/roundtrip.cjs",
     "test:bdd": "cucumber-js test/bdd/features",
     "preversion": "node tools/changelog.mjs check",

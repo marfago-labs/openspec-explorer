@@ -5,6 +5,7 @@
 - The whole viewer is the `app/` folder: static HTML, CSS and JavaScript. It has no build step, no runtime dependencies and no backend.
 - It needs a secure context (`http://localhost` or `https://`), because the folder picker is only available there. It runs in Chrome and Edge on the desktop.
 - It makes no network requests of its own. The folder you pick is read and written inside the browser, and settings stay in the browser's local storage.
+- The hosted copy at <https://marcofago.com/openspec-explorer/> adds one thing at deploy time: Cloudflare Web Analytics, which counts page loads. It sets no cookies, and it sends the page address without the part after `#` or `?`, so the names of specs and changes are not sent. The npm package and a copy you host yourself do not include it.
 - It contains no project data, so hosting it exposes no specs. `examples/openspec` is a made-up sample and is not part of `app/`.
 
 ## Ways to run it

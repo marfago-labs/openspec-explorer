@@ -43,6 +43,7 @@ Staging needs npm 11.15 or later. The workflow updates npm if the runner's copy 
 
 - **npm trusted publisher** (npmjs.com, package › Settings › Trusted publisher › GitHub Actions): owner `marfago-labs`, repository `openspec-explorer`, workflow `release.yml`, environment `npm`. Leave **Allow npm publish** and **Allow npm dist-tag** unticked, so the workflow can only stage. Set publishing access to "Require two-factor authentication and disallow tokens".
 - **GitHub Pages** (repository Settings › Pages): Source *GitHub Actions*. The `github-pages` environment (Settings › Environments) must allow deployments from the branch `main` and from tags `v*`; by default it allows `main` only, and a deploy from a tag is refused.
+- **Visit counting on the hosted copy** (repository Settings › Secrets and variables › Actions › Variables): `CF_WEB_ANALYTICS_TOKEN` holds the site token from Cloudflare Web Analytics (the site set to *Enable with JS Snippet installation*). `pages.yml` then runs `tools/add-analytics.mjs`. Without the variable, as in a fork, the hosted copy counts nothing.
 - **If the repository is ever deleted and created again**, delete the npm trusted publisher and add it again with the same values. npm ties it to the original repository, and staging fails with `E401` until it is re-added.
 - **Optional approval in GitHub** (repository Settings › Environments › `npm` › Required reviewers): each release workflow then waits for a reviewer before it runs.
 

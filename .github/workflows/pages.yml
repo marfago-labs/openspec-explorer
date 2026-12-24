@@ -51,6 +51,10 @@ jobs:
           node-version: 24
       - name: Stamp where this copy is built from
         run: node tools/stamp-build.mjs
+      # Visit counts for the hosted copy only. Skipped when the repository variable is not set, as in a fork.
+      - name: Add visit counting (Cloudflare Web Analytics)
+        if: vars.CF_WEB_ANALYTICS_TOKEN != ''
+        run: node tools/add-analytics.mjs "${{ vars.CF_WEB_ANALYTICS_TOKEN }}"
       - uses: actions/configure-pages@v6
       - name: Leave out backup files
         run: find app -name '*.bak' -delete

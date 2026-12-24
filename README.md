@@ -18,7 +18,7 @@ openspec/
 
 ## Quick start
 
-Open the hosted copy at <https://marcofago.com/openspec-explorer/>, with nothing to install. Or run it locally:
+Open the hosted copy at <https://marcofago.com/openspec-explorer/>, with nothing to install. It counts visits with Cloudflare Web Analytics, without cookies and without the names in the address; the local copy counts nothing. Or run it locally:
 
 ```
 npx openspec-explorer
