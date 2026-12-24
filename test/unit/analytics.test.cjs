@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..", "..");
 const tool = () => import("../../tools/add-analytics.mjs");
 const html = fs.readFileSync(path.join(root, "app", "index.html"), "utf8");
-const TOKEN = "0123456789abcdef".repeat(2);   // made up: 32 hex characters
+const TOKEN = "a".repeat(32);   // made up: 32 hex characters
 
 function policy(page) {
   const m = page.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);

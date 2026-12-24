@@ -6,9 +6,9 @@ title = "openspec-explorer"
 useDefault = true
 
 # A made-up 32-character test value (0-9, a-f) in the analytics test, flagged by generic-api-key.
-# It is not a credential; later commits build the value at run time instead.
+# It is not a credential. The test now uses "a".repeat(32), which the rule does not match.
 [[allowlists]]
-description = "Made-up token in test/unit/analytics.test.cjs, commit 629144b"
+description = "Made-up token in test/unit/analytics.test.cjs, commits 629144b and 85537d0"
 condition = "AND"
-commits = ["629144bc3fc9d2e8aed16f698e2a52360ad841fa"]
+commits = ["629144bc3fc9d2e8aed16f698e2a52360ad841fa", "85537d0bb22a2bfe4bc398d323494e0d0a60c5a8"]
 paths = ['''^test/unit/analytics\.test\.cjs$''']
