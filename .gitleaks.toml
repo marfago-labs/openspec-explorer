@@ -4,3 +4,11 @@ title = "openspec-explorer"
 
 [extend]
 useDefault = true
+
+# A made-up 32-character test value (0-9, a-f) in the analytics test, flagged by generic-api-key.
+# It is not a credential; later commits build the value at run time instead.
+[[allowlists]]
+description = "Made-up token in test/unit/analytics.test.cjs, commit 629144b"
+condition = "AND"
+commits = ["629144bc3fc9d2e8aed16f698e2a52360ad841fa"]
+paths = ['''^test/unit/analytics\.test\.cjs$''']
