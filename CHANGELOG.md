@@ -13,6 +13,8 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 - The requirement list beside a spec marks the last requirements when the page is scrolled to the bottom, and the one picked in the list. `j` and `k` go on from the picked requirement.
 - The hosted copy counts visits with Cloudflare Web Analytics: no cookies, and the address is sent without the part after `#` or `?`. Its start screen and help dialog say so. The npm package does not include it.
 - When a new version is published, an open page says so and offers "Reload page" or "Later". It never reloads by itself, so an open folder and unsaved edits are not lost. It checks every half hour, and when the tab is shown again after ten minutes or more.
+- On a change's Spec changes tab, each spec's name links to that spec as it is now. A spec the change adds, which does not exist yet, says it will be created when the change is archived.
+- On a change's Tasks tab, a green bar marks each task that is done and a red bar each one that is not. The bar changes as soon as a box is ticked.
 
 ### Changed
 

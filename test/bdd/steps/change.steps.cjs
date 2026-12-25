@@ -74,3 +74,22 @@ Then("the spec {string} of the change is labelled {string}", async function (spe
     assert.ok((await row.locator(".sstate").innerText()).includes(label));
   });
 });
+
+When("I click the spec heading {string}", async function (cap) {
+  await this.page.locator("#content h3 a.caplink").filter({ hasText: cap }).click();
+});
+
+// the colour of the bar beside each task on the Tasks tab, against the page's own green and red
+Then(/^(\d+) tasks? (?:is|are) marked done and (\d+) (?:is|are) marked not done$/, async function (done, open) {
+  await this.eventually(async () => {
+    const got = await this.page.evaluate(() => {
+      const probe = (v) => { const e = document.createElement("i"); e.style.color = `var(${v})`; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+      const ok = probe("--ok-ink"), bad = probe("--bad-ink"), n = { ok: 0, bad: 0 };
+      for (const li of document.querySelectorAll("#content ul.tasks.marked li.task")) {
+        const c = getComputedStyle(li).borderLeftColor; if (c === ok) n.ok++; else if (c === bad) n.bad++;
+      }
+      return n;
+    });
+    assert.deepEqual(got, { ok: Number(done), bad: Number(open) });
+  });
+});

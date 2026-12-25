@@ -1220,6 +1220,10 @@ function readinessBox(c) {
 const CTAB_KEY = "sv-changetab";
 function viewChange(c, params) {
   const deltaReqs = idx.reqs.filter((r) => r.change === c.name);
+  // the spec a delta changes: a link to it, or a note when archiving this change will create it
+  const capHead = (cap) => { const s = idx.caps.get(cap);
+    return s ? `<a class="caplink" data-go="${esc(fileUrl(s.path))}" title="Open this spec as it is now">${esc(cap)}</a>`
+      : `${esc(cap)} <small class="meta">new spec, created when this change is archived</small>`; };
   const sec = (name) => P.section(c.proposal, name);
   const pct = c.tasks.total ? c.tasks.done === c.tasks.total : false;
   const tabs = [
@@ -1239,10 +1243,10 @@ function viewChange(c, params) {
       ${!c.specs.length && !c.later.length && !sec("Why") && !sec("What Changes") ? `<p class="hint">The proposal has no Why or What Changes section.</p>` : ""}`,
     tasks: () => (() => { let n = 0; const tp = c.files.find((p) => /tasks\.md$/.test(p)) || "";
       return c.tasks.groups.map((g) => { const d = g.items.filter((x) => x.done).length;
-        return `<h3>${esc(g.title)} <small>${d}/${g.items.length}</small> ${bar(d, g.items.length)}</h3><ul class="tasks" data-path="${esc(tp)}">${g.items.map((x) =>
+        return `<h3>${esc(g.title)} <small>${d}/${g.items.length}</small> ${bar(d, g.items.length)}</h3><ul class="tasks marked" data-path="${esc(tp)}">${g.items.map((x) =>
           `<li class="task"><label><input type="checkbox" data-task="${n++}" ${x.done ? "checked" : ""} ${c.archived ? "disabled" : ""}> ${inline(x.text)}</label></li>`).join("")}</ul>`; }).join(""); })() || `<p class="hint">No tasks.</p>`
       + (c.tasks.total && !c.archived ? `<p class="hint">Tick a box to write it to tasks.md.</p>` : ""),
-    specs: () => c.deltas.map((d) => `<h3>${esc(d.cap)}</h3><table class="rtable"><tbody>${deltaReqs.filter((r) => r.cap === d.cap).map((r) =>
+    specs: () => c.deltas.map((d) => `<h3>${capHead(d.cap)}</h3><table class="rtable"><tbody>${deltaReqs.filter((r) => r.cap === d.cap).map((r) =>
       `<tr data-go="${esc(fileUrl(r.path, r.index))}"><td>${kindChip(r.kind)}</td><td class="ids">${r.ids.map((i) => `<span class="id">${esc(i)}</span>`).join("")}</td><td>${esc(r.name)}</td><td class="num">${r.scenarioCount} scen.</td></tr>`).join("")}</tbody></table>`).join("") || `<p class="hint">This change has no spec deltas.</p>`,
     design: () => mdHtml(c.design),
     files: () => `<ul class="plain">${c.files.map((p) => { const m = datesInfo().ok && files.get(p) && files.get(p).mtime; return `<li><a data-go="${esc(fileUrl(p))}">${esc(p)}</a>${m ? ` <span class="meta">${ago(m)}</span>` : ""}</li>`; }).join("")}</ul>`,
