@@ -101,6 +101,7 @@ Feature: Settings and editing
     When I open the settings
     Then the settings tabs are "Requirement IDs, Code & AI agents, Changes & checks"
     And the settings tab "Requirement IDs" is shown
+    And the settings tabs fit without a scroll bar
     When I open the settings tab "Changes & checks"
     Then the settings tab "Changes & checks" is shown
     And the field "ID patterns" is not visible

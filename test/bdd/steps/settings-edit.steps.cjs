@@ -136,3 +136,8 @@ Then("the settings tab {string} is shown", async function (label) {
 Then("the field {string} is not visible", async function (label) {
   assert.equal(await this.page.locator("#settings label", { hasText: label }).isVisible(), false);
 });
+Then("the settings tabs fit without a scroll bar", async function () {
+  const box = await this.page.locator("#settabs").evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth }));
+  assert.ok(box.sh <= box.ch, `the tab bar overflows downwards (${box.sh} > ${box.ch}), which shows a scroll bar`);
+  assert.ok(box.sw <= box.cw, `the tabs do not fit across (${box.sw} > ${box.cw})`);
+});
