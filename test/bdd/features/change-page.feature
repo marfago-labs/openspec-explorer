@@ -31,3 +31,15 @@ Feature: A change page with tabs
   Scenario: An unknown tab falls back to the overview
     When I go to "/c/add-analytics?tab=nonsense"
     Then the active tab is "Overview"
+
+  Scenario: Each spec the change touches links to that spec as it is now
+    When I go to "/c/add-analytics?tab=specs"
+    Then I see "new spec, created when this change is archived"
+    When I click the spec heading "links"
+    Then the address ends with "/f/specs%2Flinks%2Fspec.md"
+
+  Scenario: Each task is marked green when done and red when not, and the mark follows the box
+    When I go to "/c/add-analytics?tab=tasks"
+    Then 3 tasks are marked done and 2 are marked not done
+    When I tick the task "2.1 Owner-only read endpoint"
+    Then 4 tasks are marked done and 1 is marked not done

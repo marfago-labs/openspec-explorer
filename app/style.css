@@ -109,6 +109,7 @@ ul.plain { list-style: none; padding: 0; } ul.plain li { padding: 2px 0; }
 .rtable { width: 100%; border-collapse: collapse; font-size: 14px; }
 .rtable th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); border-bottom: 2px solid var(--line); padding: 5px 8px; }
 .rtable td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+h3 .caplink { color: var(--accent); cursor: pointer; text-decoration: none; } h3 .caplink:hover { text-decoration: underline; }
 .rtable tbody tr[data-go] { cursor: pointer; } .rtable tbody tr[data-go]:hover { background: var(--hover); }
 .rtable .num { text-align: right; white-space: nowrap; color: var(--ink-2); }
 .rtable .ids { white-space: nowrap; }
@@ -148,6 +149,9 @@ li.step b.when { color: var(--when); } li.step b.then { color: var(--then); } li
 a.ref { background: var(--accent-soft); border-radius: 4px; padding: 0 3px; }
 li.task { list-style: none; } ul.tasks { padding-left: 4px; }
 ul.tasks input[type=checkbox]:not(:disabled) { cursor: pointer; }
+/* the change's Tasks tab: a green bar beside a done task, a red one beside a task still open; follows the box as it is ticked */
+ul.tasks.marked li.task { border-left: 3px solid var(--bad-ink); padding: 2px 0 2px 8px; margin: 3px 0; }
+ul.tasks.marked li.task:has(input:checked) { border-left-color: var(--ok-ink); }
 
 /* ---------- edit form ---------- */
 .editform { border: 2px solid var(--accent); border-radius: 12px; padding: 12px 18px; margin: 16px 0; background: var(--bg-2); }
