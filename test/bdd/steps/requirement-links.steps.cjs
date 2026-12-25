@@ -95,7 +95,7 @@ Then("no request went to {string}", async function (host) {
 });
 
 // ----- copy
-When("I press Copy next to the agent instruction", async function () { await this.page.click("#set-copyrule"); });
+When("I press Copy next to the agent instruction", async function () { await this.settingsTab("code"); await this.page.click("#set-copyrule"); });
 When("the clipboard refuses to be written", async function () {
   await this.page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("denied"); } } }); });
 });
@@ -126,9 +126,11 @@ const putRule = function (p, rule) {
 Given("the file {string} holds the {word} instruction", function (p, which) { assert.ok(RULES[which], "no " + which + " instruction"); putRule.call(this, p, RULES[which]); });
 const notes = (page, box) => page.locator(`${box} .rulecheck`).evaluateAll((els) => els.map((e) => `${e.className.replace("rulecheck ", "")} ${e.innerText}`).join(" | "));
 Then("the ID instruction check shows {string}", async function (t) {
+  await this.settingsTab("code");
   await this.eventually(async () => assert.equal(await notes(this.page, "#set-idcheck"), t));
 });
 Then("the agent instruction check shows {string}", async function (t) {
+  await this.settingsTab("code");
   await this.eventually(async () => assert.equal(await notes(this.page, "#set-rulecheck"), t));
 });
 Then("each note has its icon", async function () {

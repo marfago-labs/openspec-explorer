@@ -7,8 +7,14 @@ test.afterEach(() => P.configure());   // settings tests must not leak into the 
 test("splitId: reads one or several IDs at the start of a title", () => {
   assert.deepEqual(P.splitId("REQ-12 A link redirects"), { ids: ["REQ-12"], name: "A link redirects" });
   assert.deepEqual(P.splitId("REQ-1 REQ-2 Shared rule"), { ids: ["REQ-1", "REQ-2"], name: "Shared rule" });
+});
+test("splitId: ADR and Matrix IDs are not built in, and the suggested patterns read them once added", () => {
+  assert.deepEqual(P.DEFAULTS.ids, ["[A-Z][A-Z0-9]{1,5}-\\d+"], "only the generic PREFIX-number style is on by default");
+  assert.deepEqual(P.splitId("ADR 0021 Record decisions").ids, []);
+  P.configure({ ids: [...P.DEFAULTS.ids, ...P.SUGGESTED_IDS.map((x) => x.src)] });
   assert.deepEqual(P.splitId("ADR 0021 Record decisions"), { ids: ["ADR 0021"], name: "Record decisions" });
   assert.deepEqual(P.splitId("Matrix rows 1-2 Both rows"), { ids: ["Matrix rows 1-2"], name: "Both rows" });
+  for (const x of P.SUGGESTED_IDS) assert.ok(new RegExp("^(?:" + x.src + ")$").test(x.example), x.example + " matches its own pattern");
 });
 test("splitId: a title without an ID, or made only of an ID, keeps its full text", () => {
   assert.deepEqual(P.splitId("A plain title"), { ids: [], name: "A plain title" });

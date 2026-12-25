@@ -62,6 +62,8 @@ Feature: Several sources, one per branch
     And a plain folder "two" with the example specs and no git
     When I open the viewer and pick the folder
     And I open the settings
+    Then the settings tabs are "Requirement IDs, Code & AI agents, Changes & checks, Sources"
+    When I open the settings tab "Sources"
     Then the settings list the source "two" as "no git info"
     When I rename the source "two" to "second draft"
     And I make the source "second draft" the base
@@ -258,6 +260,18 @@ Feature: Several sources, one per branch
     And I see "The merged specs are the same in both"
 
   # ---- the branches page, more
+  Scenario: The branches page reads as panels, the summary first, and each column says what it counts
+    Given a repository folder "app" on branch "main" with the example specs
+    And a worktree folder "app-shell" of "app" on branch "spec/shell" with the example specs
+    And the folder "app-shell" also has the change "shell-work"
+    When I open the viewer and pick the folder
+    And I go to "/branches?a=main&b=spec%2Fshell"
+    Then the branches page panels are "Each source against the base, Possible overlap, Compare two sources"
+    And the branches summary columns are "Source | New changes: only in this source | Changed in both: different content | Behind the base: missing here, or archived there | Main specs differ: merged specs only"
+    And I see "counted against main. A dash means nothing differs."
+    And I see "The overlap check needs the base and at least two other sources."
+    And the branches comparison headings are "Changes 1, Main specs 0 already merged"
+
   Scenario: A source that lacks what the base has open counts as behind
     Given a repository folder "app" on branch "main" with the example specs
     And a worktree folder "app-shell" of "app" on branch "spec/shell" with the example specs

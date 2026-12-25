@@ -147,6 +147,9 @@ li.step { padding: 1px 0; font-size: 14px; }
 li.step b { display: inline-block; min-width: 58px; font-size: 12px; color: var(--given); }
 li.step b.when { color: var(--when); } li.step b.then { color: var(--then); } li.step b.and { color: var(--ink-2); }
 a.ref { background: var(--accent-soft); border-radius: 4px; padding: 0 3px; }
+.adrpath { margin: 0 0 6px; } .adrpath a { cursor: pointer; }
+.mdlink { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.idsugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .idsugg:empty { display: none; } .idsugg button { font-weight: 400; }
 li.task { list-style: none; } ul.tasks { padding-left: 4px; }
 ul.tasks input[type=checkbox]:not(:disabled) { cursor: pointer; }
 /* the change's Tasks tab: a green bar beside a done task, a red one beside a task still open; follows the box as it is ticked */
@@ -343,11 +346,18 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 
 /* ----- settings ----- */
 #settings .setbox { display: flex; flex-direction: column; max-height: 84vh; padding: 0; overflow: hidden; }
-#settings .sethead { padding: 4px 22px 10px; border-bottom: 1px solid var(--line); }
+#settings .sethead { padding: 4px 22px 6px; }
+#settings .settabs { display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+#settings .settabs button { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 10px; margin-bottom: -1px; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+#settings .settabs button:hover { color: var(--ink); }
+#settings .settabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+#settings .settabs button[hidden] { display: none; }
+#settings .setgrp[hidden] { display: none; }
+#settings .setgrp > h3:not(:first-child) { margin-top: 16px; }
 #settings .sethead h2 { margin: 14px 0 2px; }
 #settings .sethead .hint { margin: 0; }
-#settings .setbody { overflow: auto; padding: 4px 22px 8px; flex: 1; }
-#settings .setgrp { padding: 12px 0 14px; border-top: 1px solid var(--line); }
+#settings .setbody { overflow: auto; padding: 4px 22px 8px; flex: 1; min-height: min(420px, 50vh); }
+#settings .setgrp { padding: 14px 0; }
 #settings .setgrp:first-child { border-top: 0; }
 #settings .setgrp h3 { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 #settings .field { margin: 0 0 14px; }
@@ -577,6 +587,23 @@ header .brand { white-space: nowrap; flex: none; }   /* a long focus name shrink
 .brtab .brlinks { white-space: nowrap; font-size: 13px; }
 .brtab tr:hover td, .brtab tr:hover th { background: var(--bg-3); }
 .brreq { padding: 1px 0; }
+/* Branches page: one panel per question, the overview first */
+.brsec { border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); padding: 2px 18px 10px; margin: 16px 0; }
+.brsec > h2 { border: 0; margin: 14px 0 2px; font-size: 18px; }
+.brlead, .brsec > .meta { margin: 0 0 10px; color: var(--ink-2); font-size: 13px; }
+.brnote { margin: 6px 0 10px; color: var(--ink-2); font-size: 14px; }
+.brsec h3 { margin: 18px 0 4px; font-size: 15px; display: flex; align-items: baseline; gap: 8px; }
+.brsec h3 small { margin-left: 0; }
+.brn { min-width: 20px; padding: 0 7px; border-radius: 999px; background: var(--bg-3); color: var(--ink-2); font-size: 12px; font-weight: 600; text-align: center; }
+.brsec .cmptab { margin-bottom: 4px; }
+.brsec .cmppick { width: fit-content; max-width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.brsum thead th { vertical-align: bottom; line-height: 1.3; }
+.brsum thead th small { display: block; font-weight: 400; font-size: 11px; color: var(--ink-2); opacity: .85; }
+.brsum thead th:not(:first-child):not(:last-child), .brsum tbody td:not(:last-child) { text-align: center; }
+.brsum tbody th { color: var(--ink); font-weight: 600; font-family: ui-monospace, monospace; }
+.brsum tbody td:last-child { text-align: right; white-space: nowrap; }
+.brtab .brname { font-weight: 600; }
+.brtab thead th:first-child { width: 28%; }
 @media (max-width: 700px) { .brsum, .brtab { display: block; overflow-x: auto; } .brtab .brlinks { white-space: normal; } }
 @media (max-width: 400px) { #srcsel { max-width: 80px; min-width: 0; flex: 0 1 80px; padding-left: 5px; padding-right: 2px; } }
 
@@ -591,7 +618,7 @@ header .brand { white-space: nowrap; flex: none; }   /* a long focus name shrink
 .codelink { display: inline-flex; vertical-align: middle; margin-right: 6px; color: var(--ink-2); }
 .codelink:hover, .codelink:focus-visible { color: var(--accent); }
 .codelink svg { width: 14px; height: 14px; }
-@media (max-width: 640px) { #settings .sethead, #settings .setbody, #settings .setfoot { padding-left: 14px; padding-right: 14px; } }
+@media (max-width: 640px) { #settings .settabs { padding: 0 8px; } #settings .sethead, #settings .setbody, #settings .setfoot { padding-left: 14px; padding-right: 14px; } }
 
 /* code scan (requirement-scan) */
 .scanbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }

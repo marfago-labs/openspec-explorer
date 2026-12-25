@@ -3,9 +3,9 @@ const assert = require("node:assert/strict");
 
 // ----- settings
 When("I open the settings", async function () { await this.page.click("#setbtn"); await this.page.waitForSelector("#settings:not([hidden])"); });
-When("I set the quiet days to {string}", async function (n) { await this.page.fill("#set-stale", n); });
-When("I clear the requirement ID patterns", async function () { await this.page.fill("#set-ids", ""); });
-When("I enter the requirement ID pattern {string}", async function (p) { await this.page.fill("#set-ids", p); });
+When("I set the quiet days to {string}", async function (n) { await this.settingsTab("changes"); await this.page.fill("#set-stale", n); });
+When("I clear the requirement ID patterns", async function () { await this.settingsTab("ids"); await this.page.fill("#set-ids", ""); });
+When("I enter the requirement ID pattern {string}", async function (p) { await this.settingsTab("ids"); await this.page.fill("#set-ids", p); });
 When("I save the settings", async function () { await this.page.click("#set-save"); });
 Then("the settings dialog is open", async function () { assert.ok(await this.page.locator("#settings:not([hidden])").count()); });
 Then("the settings dialog says {string}", async function (t) {
@@ -51,10 +51,10 @@ Then("the written file keeps its other requirements unchanged", async function (
 });
 
 // ----- code search link
-When("I enter the code search link {string}", async function (t) { await this.page.fill("#set-code", t); });
+When("I enter the code search link {string}", async function (t) { await this.settingsTab("code"); await this.page.fill("#set-code", t); });
 Given("I have saved the code search link {string}", async function (t) {
   await this.page.click("#setbtn"); await this.page.waitForSelector("#settings:not([hidden])");
-  await this.page.fill("#set-code", t); await this.page.click("#set-save");
+  await this.settingsTab("code"); await this.page.fill("#set-code", t); await this.page.click("#set-save");
   await this.page.waitForSelector("#settings", { state: "hidden" });
 });
 Then("the code search link field says {string}", async function (t) { assert.equal(await this.page.inputValue("#set-code"), t); });
@@ -96,16 +96,16 @@ Then("the printed sheet shows the ID {string} without a search icon", async func
   assert.equal(await this.page.locator("#printarea a.codelink").count(), 0);
 });
 const { AGENT_RULE: RULE, ID_RULE } = require("../../../app/js/logic.js");
-Then("the settings show the agent instruction", async function () { assert.equal(await this.page.locator("#set-rule").innerText(), RULE); });
+Then("the settings show the agent instruction", async function () { await this.settingsTab("code"); assert.equal(await this.page.locator("#set-rule").innerText(), RULE); });
 When("I copy the agent instruction", async function () {
   await this.page.evaluate(() => { window.__clip = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__clip = t; } } }); });
-  await this.page.click("#set-copyrule");
+  await this.settingsTab("code"); await this.page.click("#set-copyrule");
 });
 When("I copy the ID instruction", async function () {
   await this.page.evaluate(() => { window.__clip = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__clip = t; } } }); });
-  await this.page.click("#set-copyidrule");
+  await this.settingsTab("code"); await this.page.click("#set-copyidrule");
 });
-Then("the settings show the ID instruction", async function () { assert.equal(await this.page.locator("#set-idrule").innerText(), ID_RULE); });
+Then("the settings show the ID instruction", async function () { await this.settingsTab("code"); assert.equal(await this.page.locator("#set-idrule").innerText(), ID_RULE); });
 Then("the clipboard holds the ID instruction", async function () {
   await this.page.waitForFunction(() => window.__clip !== null);
   assert.equal(await this.page.evaluate(() => window.__clip), ID_RULE);
@@ -116,4 +116,23 @@ Then("the clipboard holds the agent instruction", async function () {
   await this.page.waitForFunction(() => window.__clip !== null);
   assert.equal(await this.page.evaluate(() => window.__clip), RULE);
   await this.eventually(async () => assert.equal(await this.page.locator("#set-copyrule").innerText(), "Copied"));
+});
+
+// ----- the tabs of the Settings dialog
+const shownTabs = (w) => w.page.locator("#settabs [data-settab]:visible").allInnerTexts();
+Then("the settings tabs are {string}", async function (list) {
+  assert.deepEqual((await shownTabs(this)).map((s) => s.trim()), list.split(",").map((s) => s.trim()));
+});
+When("I open the settings tab {string}", async function (label) {
+  await this.page.locator("#settabs [data-settab]", { hasText: label }).click();
+});
+Then("the settings tab {string} is shown", async function (label) {
+  await this.eventually(async () => {
+    assert.equal((await this.page.locator("#settabs [aria-selected=true]").innerText()).trim(), label);
+    const panels = await this.page.locator("#settings [data-settab-panel]:visible").count();
+    assert.equal(panels, 1, "exactly one tab's fields are shown");
+  });
+});
+Then("the field {string} is not visible", async function (label) {
+  assert.equal(await this.page.locator("#settings label", { hasText: label }).isVisible(), false);
 });

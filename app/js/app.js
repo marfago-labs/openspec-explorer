@@ -294,7 +294,7 @@ async function writeFile(path, text) {
 
 const SETTINGS_KEY = "sv-settings";
 // RL-01 RL-06 codeSearch is empty by default, and like every setting it is kept in this browser only
-const settingsDefaults = () => ({ ...P.DEFAULTS, warnMain: true, untraced: true, staleDays: 7, codeSearch: "" });
+const settingsDefaults = () => ({ ...P.DEFAULTS, warnMain: true, untraced: true, staleDays: 7, codeSearch: "", adrDir: "docs/adr" });
 let settings = (() => { try { return { ...settingsDefaults(), ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch { return settingsDefaults(); } })();
 let REF_RE = /(?!)/g;
 // RL-04 ID tags, each with a small "search the code" icon when the Code search link setting is filled in
@@ -321,12 +321,22 @@ function normRef(ref) {
 
 const linkify = (s) => s.replace(REF_RE, (m) => NOT_REF.test(m) ? m : `<a class="ref" data-ref="${esc(m)}">${m}</a>`);
 
-function inline(s, links = true) {
+// [text](target) in Markdown (split by L.mdLinkParts): an ID as text is the ID's own link, a web address opens in a new
+// tab, and any other target leaves the text, with the target on hover. With links off, every link is only its text.
+const isRef = (t) => new RegExp("^(?:" + REF_RE.source + ")$").test(t) && !NOT_REF.test(t);
+function mdLinks(s, links) {
   const lk = links ? linkify : (x) => x;
+  return L.mdLinkParts(s, links ? isRef : null).map((p) =>
+    !p.kind ? lk(esc(p.text))
+    : p.kind === "ref" ? `<a class="ref" data-ref="${esc(p.text)}" title="${esc(p.target)}">${esc(p.text)}</a>`
+    : p.kind === "web" && links ? `<a href="${esc(p.target)}" target="_blank" rel="noopener noreferrer">${esc(p.text)}</a>`
+    : `<span class="mdlink" title="${esc(p.target)}">${lk(esc(p.text))}</span>`).join("");
+}
+function inline(s, links = true) {
   return s.split(/(`[^`]*`|\*\*[^*]+\*\*)/).map((part) => {
     if (part.startsWith("`") && part.endsWith("`") && part.length > 1) return `<code>${esc(part.slice(1, -1))}</code>`;
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 3) return `<b>${lk(esc(part.slice(2, -2)))}</b>`;
-    return lk(esc(part));
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 3) return `<b>${mdLinks(part.slice(2, -2), links)}</b>`;
+    return mdLinks(part, links);
   }).join("");
 }
 
@@ -392,8 +402,33 @@ function openRef(ref) {
   const n = normRef(ref);
   const hits = idx.reqs.filter((r) => r.scope === "current" && r.ids.includes(n));
   if (hits.length === 1) return go(fileUrl(hits[0].path, hits[0].index));
-  rq.q = n; rq.exact = true; rq.cap = "";
-  go("/reqs");
+  if (!hits.length && L.adrNumber(n) != null && adrDir() && activeSrc() && activeSrc().parent) return go("/adr?n=" + enc(n));   // no requirement has it: the record itself
+  searchRef(n);
+}
+function searchRef(n) { rq.q = n; rq.exact = true; rq.cap = ""; go("/reqs"); }
+
+// An ADR reference with no requirement of that ID: the record's file, read only, from the ADR folder (a setting) of the
+// repository folder that holds this source's openspec folder, the folder the code scan reads. ADRs are not part of OpenSpec.
+const adrDir = () => L.adrDirCheck(settings.adrDir).dir || "";
+async function findAdr(n) {
+  const x = activeSrc(), dir = adrDir();
+  if (!x || !x.parent || n == null || !dir) return null;
+  let d = x.parent;
+  try { for (const p of dir.split("/")) d = await d.getDirectoryHandle(p); } catch { return null; }
+  const names = [];
+  for await (const [name, h] of d.entries()) if (h.kind === "file" && L.isAdrFile(name, n)) names.push(name);
+  return names.length ? dir + "/" + names.sort()[0] : null;
+}
+async function viewAdr(ref) {
+  const label = normRef(ref), here = location.hash;
+  const search = `<a data-refsearch="${esc(label)}">Requirements that mention ${esc(label)}</a>`;
+  setView(`<h1>${esc(label)}</h1><p class="hint">Looking for its file…</p>`);
+  let path = null, text = null;
+  try { path = await findAdr(L.adrNumber(label)); if (path) text = await readAt(activeSrc().parent, path); } catch { text = null; }
+  if (location.hash !== here) return;   // another page was opened meanwhile
+  if (text == null) return setView(`<h1>${esc(label)}</h1>
+    <p class="hint">No requirement has this ID, and no file for it was found in <code>${esc(adrDir())}/</code> of <code>${esc(activeSrc().folder || "the repository")}</code>. The ADR folder can be changed in Settings.</p><p>${search}</p>`);
+  setView(`<p class="meta adrpath"><code>${esc(path)}</code> · read only, from the repository · ${search}</p><div class="adrdoc">${mdHtml(text)}</div>`);
 }
 
 // With the viewer scoped to the focus: the specs the change adds that are not main specs yet, so an empty or short list is explained
@@ -747,7 +782,7 @@ function viewBranches(params) {
     return `<div class="radarcard"><div class="rchead">${chip("modified", kind)}<b>${esc(head)}</b></div><p class="rcwhy">${esc(why)}</p><div class="rcsrc">${sources}</div></div>`;
   };
   const radar = others.length < 2
-    ? `<p class="none">The overlap check needs the base and at least two other sources.</p>`
+    ? `<p class="brnote">The overlap check needs the base and at least two other sources.</p>`
     : found.length ? `<p class="meta">${found.length} overlap${found.length === 1 ? "" : "s"}: two sources changed the same thing, so merging them will need a decision.</p>${found.map(card).join("")}`
     : `<p class="allgood">✓ No overlap found. No change or requirement was changed differently in two sources.</p>`;
 
@@ -757,9 +792,9 @@ function viewBranches(params) {
     const d = SB.diffSources(get(base).idx, x.idx), c = d.changes;
     const specs = d.specs.onlyHere.length + d.specs.onlyBase.length + d.specs.changed.length;
     return `<tr><th>${esc(x.label)}</th><td>${num(c.onlyHere.length, "new")}</td><td>${num(c.differs.length, "diff")}</td><td>${num(c.onlyBase.length + c.archivedOnBase.length, "behind")}</td><td>${num(specs, "diff")}</td>
-      <td><a href="#/branches?a=${enc(base)}&b=${enc(x.key)}">Compare with ${esc(get(base).label)}</a></td></tr>`;
+      <td><a href="#/branches?a=${enc(base)}&b=${enc(x.key)}">Compare with ${esc(get(base).label)} →</a></td></tr>`;
   }).join("");
-  const summary = others.length ? `<table class="cmptab brsum"><thead><tr><th>Source</th><th title="Changes this source has and the base does not">New changes</th><th title="Changes both have, with different content">Changed in both</th><th title="Changes the base has open that this source lacks, or that the base already archived">Behind the base</th><th title="Specs already merged into the main spec folder that differ from the base. Specs still being drafted inside a change are counted under the change.">Main specs differ</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : "";
+  const summary = others.length ? `<table class="cmptab brsum"><thead><tr><th>Source</th><th title="Changes this source has and the base does not">New changes<small>only in this source</small></th><th title="Changes both have, with different content">Changed in both<small>different content</small></th><th title="Changes the base has open that this source lacks, or that the base already archived">Behind the base<small>missing here, or archived there</small></th><th title="Specs already merged into the main spec folder that differ from the base. Specs still being drafted inside a change are counted under the change.">Main specs differ<small>merged specs only</small></th><th></th></tr></thead><tbody>${rows}</tbody></table>` : "";
 
   // 3. two sources side by side
   const opt = (x, sel) => `<option value="${esc(x.key)}" ${x === sel ? "selected" : ""}>${esc(lab(x))}</option>`;
@@ -791,7 +826,7 @@ function viewBranches(params) {
     ];
     const draftsNote = cr.length ? " Specs still being drafted inside a change are listed with the change above." : "";
     const specs = sr.length ? `<p class="meta">Requirements are shown as they are in ${esc(B.label)} compared with ${esc(A.label)}.${draftsNote}</p><table class="cmptab brtab"><thead><tr><th>Spec</th><th>Difference</th></tr></thead><tbody>${sr.join("")}</tbody></table>` : `<p class="allgood">✓ The merged specs are the same in both.${draftsNote}</p>`;
-    detail = `<h3>Changes</h3>${changes}<h3>Main specs <small>already merged</small></h3>${specs}`;
+    detail = `<h3>Changes <span class="brn">${cr.length}</span></h3>${changes}<h3>Main specs <span class="brn">${sr.length}</span> <small>already merged</small></h3>${specs}`;
   }
 
   const un = S.unseenBranches({ ...gitRefs, held: sources.map((x) => x.branch).filter(Boolean) });
@@ -805,9 +840,9 @@ function viewBranches(params) {
 
   setView(`<h1>Branches</h1>
     <p class="meta">Each source is one openspec folder, for example one branch. The base is <b>${esc(get(base).label)}</b>. Nothing here changes any file.</p>
-    <h2>Possible overlap</h2>${radar}
-    <h2>Each source against the base</h2>${summary}
-    <h2>Compare two sources</h2>${picker}${detail}${unseen}`);
+    <section class="brsec"><h2>Each source against the base</h2><p class="brlead">One row per source, counted against <b>${esc(get(base).label)}</b>. A dash means nothing differs.</p>${summary}</section>
+    <section class="brsec"><h2>Possible overlap</h2>${radar}</section>
+    <section class="brsec"><h2>Compare two sources</h2>${picker}${detail}</section>${unseen ? `<section class="brsec">${unseen}</section>` : ""}`);
   const nav = () => go(`/branches?a=${enc($("bra").value)}&b=${enc($("brb").value)}`);
   $("bra").onchange = nav; $("brb").onchange = nav;
   $("brswap").onclick = () => go(`/branches?a=${enc(B.key)}&b=${enc(A.key)}`);
@@ -935,6 +970,7 @@ function render() {
   else if (parts[0] === "focus") viewFocus(params);
   else if (parts[0] === "dashboard") setView(window.Dashboard.build(idx, { esc, enc, top: scanBar(), cfg: { ...settings, scan: activeScan() } }));
   else if (parts[0] === "c" && idx.changes.has(parts[1])) viewChange(idx.changes.get(parts[1]), params);
+  else if (parts[0] === "adr") viewAdr(params.get("n") || "");
   else if (parts[0] === "f" && files.has(parts[1])) viewFile(parts[1], params.get("r"), params.get("m") === "1");
   else viewOverview();
 }
@@ -1042,7 +1078,7 @@ function viewReqs() {
   const caps = [...new Set(idx.reqs.map((r) => r.cap))].sort();
   setView(`<h1>Requirements</h1>${scanBar()}
     <div class="filters">
-      <input id="rqq" type="search" placeholder="Search titles, statements, scenarios, IDs (REQ-12, ADR 0021 ...)" value="${esc(rq.q)}">
+      <input id="rqq" type="search" placeholder="Search titles, statements, scenarios, IDs (REQ-12 ...)" value="${esc(rq.q)}">
       <select id="rqcap"><option value="">All capabilities</option>${caps.map((c) => `<option ${c === rq.cap ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
       ${[["current", "Current"], ["flight", "In progress"], ["archive", "Archived"]].map(([k, l]) =>
         `<label><input type="checkbox" data-scope="${k}" ${rq.scope[k] ? "checked" : ""}> ${l}</label>`).join("")}
@@ -1374,6 +1410,7 @@ document.addEventListener("click", (e) => {
   const fp = t.closest("[data-fpin]"); if (fp) { setFocus(focusChange() && focusChange().name === fp.dataset.fpin ? "none" : fp.dataset.fpin); return; }
   const fk = t.closest("[data-fpick]"); if (fk) { setFocus(fk.dataset.fpick); return; }
   const ref = t.closest("[data-ref]"); if (ref) { e.preventDefault(); return openRef(ref.dataset.ref); }
+  const rs = t.closest("[data-refsearch]"); if (rs) { e.preventDefault(); return searchRef(rs.dataset.refsearch); }
   const jump = t.closest("[data-jump]"); if (jump) { const el = $(jump.dataset.jump); if (el) { el.scrollIntoView({ block: "start" }); const i = [...document.querySelectorAll(".toc a")].indexOf(jump); kb.cur = i; spyPin(i); } return; }   // j and k go on from the picked one
   const us = t.closest("[data-src]"); if (us && us.dataset.go) { useSource(us.dataset.src); return go(us.dataset.go); }
   const g = t.closest("[data-go]"); if (g && !t.closest("button, input, select")) return go(g.dataset.go);
@@ -1583,15 +1620,17 @@ const setToggle = (on) => {
   const box = $("settings"); box.hidden = on === undefined ? !box.hidden : !on;
   if (!box.hidden) {
     $("set-ids").value = settings.ids.join("\n"); $("set-later").value = settings.later;
-    $("set-warn").checked = settings.warnMain; $("set-untraced").checked = settings.untraced; $("set-stale").value = settings.staleDays; $("set-code").value = settings.codeSearch || ""; $("set-err").textContent = "";
+    $("set-warn").checked = settings.warnMain; $("set-untraced").checked = settings.untraced; $("set-stale").value = settings.staleDays; $("set-code").value = settings.codeSearch || ""; $("set-adr").value = settings.adrDir || ""; $("set-err").textContent = "";
+    renderIdSuggestions();
     renderSettingsSources();
     checkRule();
+    setTab("ids");
     $("set-ids").focus();
   }
 };
 function renderSettingsSources() {
-  const box = $("set-sources"); box.hidden = sources.length < 2;   // hidden sources are listed here so they can be shown again
-  if (box.hidden) return;
+  $("settab-sources").hidden = sources.length < 2;   // hidden sources are listed here so they can be shown again
+  if (sources.length < 2) return;
   const base = baseKey(), ov = srcOverrides();
   $("set-srclist").innerHTML = sources.map((x) => `<div class="srcrow"><input class="srclabel" data-key="${esc(x.key)}" value="${esc(x.label)}" aria-label="Label of ${esc(x.folder)}" spellcheck="false">
     <label class="chk"><input type="radio" name="srcbase" value="${esc(x.key)}" ${x.key === base ? "checked" : ""}> base</label>
@@ -1623,6 +1662,25 @@ function saveSettingsSources() {
   files = activeSrc().files;
   renderSourceSwitch();
 }
+// ID styles some teams use besides REQ-12 (not part of OpenSpec): an Add button each, which puts the pattern in the list above
+function renderIdSuggestions() {
+  const have = () => $("set-ids").value.split(/\r?\n/).map((s) => s.trim());
+  $("set-idsugg").innerHTML = P.SUGGESTED_IDS.map((x, i) => have().includes(x.src) ? "" :
+    `<button type="button" class="mini" data-idsugg="${i}" title="Add the pattern for ${esc(x.what)}">+ <code>${esc(x.example)}</code> ${esc(x.what)}</button>`).join("");
+}
+$("set-idsugg").onclick = (e) => {
+  const b = e.target.closest("[data-idsugg]"); if (!b) return;
+  const t = $("set-ids"), v = t.value.replace(/\s+$/, "");
+  t.value = (v ? v + "\n" : "") + P.SUGGESTED_IDS[Number(b.dataset.idsugg)].src;
+  renderIdSuggestions();
+};
+$("set-ids").addEventListener("input", renderIdSuggestions);
+// one tab of the dialog at a time
+function setTab(name) {
+  document.querySelectorAll("#settabs [data-settab]").forEach((b) => { const on = b.dataset.settab === name; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  document.querySelectorAll("#settings [data-settab-panel]").forEach((p) => { p.hidden = p.dataset.settabPanel !== name; });
+}
+$("settabs").onclick = (e) => { const b = e.target.closest("[data-settab]"); if (b) setTab(b.dataset.settab); };
 $("setbtn").onclick = () => setToggle();
 $("set-cancel").onclick = () => setToggle(false);
 $("settings").addEventListener("click", (e) => { if (e.target.id === "settings") setToggle(false); });
@@ -1659,21 +1717,24 @@ async function checkRule() {
   show(boxes[0], [group(["config.yaml"], { "config.yaml": cfg }, L.ID_RULE)]);
   show(boxes[1], [group(["config.yaml"], { "config.yaml": cfg }, L.AGENT_RULE), group(["AGENTS.md", "CLAUDE.md"], repo, L.AGENT_RULE)]);
 }
-$("set-reset").onclick = () => { const d = settingsDefaults(); $("set-ids").value = d.ids.join("\n"); $("set-later").value = d.later; $("set-warn").checked = d.warnMain; $("set-untraced").checked = d.untraced; $("set-stale").value = d.staleDays; $("set-code").value = d.codeSearch; };
+$("set-reset").onclick = () => { const d = settingsDefaults(); $("set-ids").value = d.ids.join("\n"); $("set-later").value = d.later; $("set-warn").checked = d.warnMain; $("set-untraced").checked = d.untraced; $("set-stale").value = d.staleDays; $("set-adr").value = d.adrDir; renderIdSuggestions(); $("set-code").value = d.codeSearch; };
 $("set-save").onclick = () => {
   const ids = $("set-ids").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   const later = $("set-later").value.trim();
-  try { ids.forEach((s) => new RegExp(s)); if (later) new RegExp(later); }
-  catch (e) { $("set-err").textContent = "Not a valid pattern: " + e.message; return; }
+  const fail = (tab, msg) => { setTab(tab); $("set-err").textContent = msg; };   // the error, on the tab where it can be fixed
+  try { ids.forEach((s) => new RegExp(s)); } catch (e) { return fail("ids", "Not a valid pattern: " + e.message); }
+  try { if (later) new RegExp(later); } catch (e) { return fail("changes", "Not a valid pattern: " + e.message); }
   const stale = Math.round(Number($("set-stale").value));
-  if (!(stale >= 1 && stale <= 365)) { $("set-err").textContent = "Quiet days must be a whole number from 1 to 365."; return; }
+  if (!(stale >= 1 && stale <= 365)) return fail("changes", "Quiet days must be a whole number from 1 to 365.");
+  const adrChk = L.adrDirCheck($("set-adr").value);
+  if (!adrChk.ok) return fail("ids", adrChk.error);
   const codeSearch = $("set-code").value.trim();
   const codeChk = L.codeLinkCheck(codeSearch);   // RL-02
-  if (!codeChk.ok) { $("set-err").textContent = codeChk.error; return; }
+  if (!codeChk.ok) return fail("code", codeChk.error);
   const srcErr = sourcesError();
-  if (srcErr) { $("set-err").textContent = srcErr; return; }
+  if (srcErr) return fail("sources", srcErr);
   if (!discardOk()) return;   // saving Settings redraws the page, which would drop an unsaved edit
-  settings = { ids, later, warnMain: $("set-warn").checked, untraced: $("set-untraced").checked, staleDays: stale, codeSearch };
+  settings = { ids, later, warnMain: $("set-warn").checked, untraced: $("set-untraced").checked, staleDays: stale, codeSearch, adrDir: adrChk.dir };
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   saveSettingsSources();
   applySettings();

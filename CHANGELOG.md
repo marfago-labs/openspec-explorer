@@ -25,13 +25,18 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 - The file list on a requirement card has a section each for tests, code and docs ("Tests (0)" when none), one row per file; a click lists every line. Each line shows its words without the comment or string marks of its language, with the ID marked; hovering it shows the line as it is. A Markdown line shows its bold and code, and a line cut at 200 characters ends in "…".
 - A requirement card with no test says what the scan counts as a test, so you can see why a test you know of is not counted.
 - The last code scan of each source is kept between visits and when the folder is reloaded. The scan bar says it is from before the folder was last opened until you scan again.
+- With the ADR pattern on, a link such as `ADR 0021` that no requirement carries opens the decision record, read only, from the ADR folder set in Settings (default `docs/adr`), with a link to the requirements that mention it. Before, it opened an empty requirement search.
 
 ### Changed
 
+- Settings shows one tab at a time: Requirement IDs, Code & AI agents, Changes & checks, and Sources when there are several. A mistake found when saving opens the tab where it can be fixed.
+- Only IDs such as `REQ-12` are built in. `ADR 0021` and `Matrix row 1-2` are not part of OpenSpec: Settings offers an Add button for each. Patterns you have already saved in Settings are kept as they are.
+- The Branches page is easier to read: each part is a panel, the summary of each source against the base comes first, each column of the summary says what it counts, and Changes and Main specs show how many rows they hold.
 - The focus change and its scope switch are in the top bar, on every page, instead of in the menu. With no focus it says "No focus" and opens Focus to pick one; with every change archived it says "No change in progress". On a phone the switch stays and the name folds into the mark. The menu box and the "Scoped to the focus" line at the top of Requirements and Matrix are gone.
 
 ### Fixed
 
+- A Markdown link, `[text](target)`, shows only its text: as the ID's own link when the text is an ID such as `ADR 0021`, as a link in a new tab for a web address, and otherwise as text with the target on hover. Before, the brackets and the target were shown.
 - A carriage return on its own inside a line counts as a line break, as in Markdown, both in the parser and on the page. A requirement title that holds one is no longer lost, and a task list shows every task it counts.
 - The All requirements count in the menu is the number of requirements the page lists: it follows the Current, In progress and Archived boxes and, scoped to a focus change, the specs that are shown, and the Specs section names the change's new specs, or says that the change names none.
 - The Branches count in the menu leaves out the base, so it matches the rows of the summary on the Branches page. The Pipeline count stays the number of active changes: the page now says how many are active and how many archived, and hovering the menu item says the same.

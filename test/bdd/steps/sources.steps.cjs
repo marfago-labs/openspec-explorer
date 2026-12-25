@@ -220,3 +220,22 @@ Then("the branches page has no list of unshown branches", async function () {
   assert.equal((await groups(this)).length, 0);
   assert.equal(await this.page.locator("h2", { hasText: "not shown" }).count(), 0);
 });
+
+// ----- how the branches page reads
+Then("the branches page panels are {string}", async function (list) {
+  await this.eventually(async () => {
+    const got = await this.page.locator("#content section.brsec > h2").allInnerTexts();
+    assert.deepEqual(got.map((t) => t.trim()), list.split(",").map((s) => s.trim()));
+  });
+});
+Then("the branches summary columns are {string}", async function (list) {
+  const got = await this.page.locator("table.brsum thead th").evaluateAll((ths) => ths.map((th) => {
+    const small = th.querySelector("small"), name = [...th.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    return small ? `${name}: ${small.textContent.trim()}` : name;
+  }).filter(Boolean));
+  assert.deepEqual(got, list.split("|").map((s) => s.trim()));
+});
+Then("the branches comparison headings are {string}", async function (list) {
+  const got = await this.page.locator("#content section.brsec h3").allInnerTexts();
+  assert.deepEqual(got.map((t) => t.replace(/\s+/g, " ").trim()), list.split(",").map((s) => s.trim()));
+});
