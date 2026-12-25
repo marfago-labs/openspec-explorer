@@ -39,6 +39,8 @@ class ViewerWorld extends World {
     Object.assign(this.files, withAges(Object.fromEntries(Object.entries(ex).map(([p, t]) => [`${folder}/openspec/${p}`, t]))));
   }
   addFile(path, text, age = 3) { this.files[path] = { text, age }; }
+  // the Settings dialog shows one tab at a time: opens the one that holds a field before a step uses it
+  async settingsTab(name) { await this.page.click(`#settabs [data-settab="${name}"]`); }
 
   async openViewer({ pick = true } = {}) {
     await this.page.setViewportSize({ width: this.width, height: 800 });

@@ -13,9 +13,14 @@
 
   // Settings that depend on how a team writes its specs. Defaults suit any OpenSpec folder.
   const DEFAULTS = {
-    ids: ["[A-Z][A-Z0-9]{1,5}-\\d+", "ADR[ -]\\d+", "Matrix rows? \\d+(?:\\s*[-,]\\s*\\d+)*"],        // requirement IDs at the start of a title, as regex sources
+    ids: ["[A-Z][A-Z0-9]{1,5}-\\d+"],        // requirement IDs at the start of a title, as regex sources: REQ-12, FR-3
     later: "^\\s*(Later|Future|Planned)\\b.*:\\s*$",       // the line that introduces "not written yet" bullets in a proposal
   };
+  // Other ID styles some teams use, not part of OpenSpec: offered in Settings with an Add button, never on by default
+  const SUGGESTED_IDS = [
+    { example: "ADR 0021", what: "architecture decision records", src: "ADR[ -]\\d+" },
+    { example: "Matrix row 1-2", what: "rows of a requirements matrix", src: "Matrix rows? \\d+(?:\\s*[-,]\\s*\\d+)*" },
+  ];
   let idRes = [], laterRe = null;
   function configure(cfg) {
     const c = { ...DEFAULTS, ...(cfg || {}) };
@@ -217,6 +222,6 @@
     return { caps, changes, reqs, other, strayCR };
   }
 
-  const api = { EOL_RE, hasStrayCR, splitId, parseSpec, serializeReq, spliceReq, newReqIndex, showStep, storeStep, section, firstPara, parseTasks, capabilities, buildIndex, configure, DEFAULTS };
+  const api = { EOL_RE, hasStrayCR, splitId, parseSpec, serializeReq, spliceReq, newReqIndex, showStep, storeStep, section, firstPara, parseTasks, capabilities, buildIndex, configure, DEFAULTS, SUGGESTED_IDS };
   if (typeof module !== "undefined") module.exports = api; else root.SpecParse = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -352,3 +352,55 @@ test("spyCurrent: the last requirement whose top passed the line; at the very bo
   assert.equal(L.spyCurrent([-900, 60, 300, 500], 90, true), 3, "at the bottom the last ones cannot reach the line");
   assert.equal(L.spyCurrent([100], 90, true), 0);
 });
+
+test("adrNumber reads the number of an ADR reference", () => {
+  assert.equal(L.adrNumber("ADR 0023"), 23);
+  assert.equal(L.adrNumber("ADR-7"), 7);
+  assert.equal(L.adrNumber("LNK-03"), null);
+  assert.equal(L.adrNumber("ADR"), null);
+});
+
+test("isAdrFile knows the usual file names of a record, and only Markdown", () => {
+  for (const name of ["0023-replace-the-contract.md", "adr-0023-x.md", "ADR_23.md", "23.md", "0023.md"]) assert.ok(L.isAdrFile(name, 23), name);
+  for (const name of ["0230-x.md", "0002-x.md", "README.md", "0023-x.txt", "template.md"]) assert.ok(!L.isAdrFile(name, 23), name);
+  assert.ok(!L.isAdrFile("0023-x.md", null));
+});
+
+test("adrDirCheck takes a folder inside the repository, and empty turns ADR records off", () => {
+  assert.deepEqual(L.adrDirCheck("docs/adr"), { ok: true, dir: "docs/adr" });
+  assert.deepEqual(L.adrDirCheck(" ./docs\\decisions/ "), { ok: true, dir: "docs/decisions" });
+  assert.deepEqual(L.adrDirCheck(""), { ok: true, dir: "" });
+  for (const bad of ["/etc", "C:/adr", "../adr", "docs/../../x", "docs//adr"]) assert.equal(L.adrDirCheck(bad).ok, false, bad);
+});
+
+const isId = (t) => /^(?:ADR \d+|LNK-\d+)$/.test(t);
+test("mdLinkParts splits a line into text and links, keeping the text around them", () => {
+  assert.deepEqual(L.mdLinkParts("**Replaces:** [ADR 0021](0021-x.md) and [ADR 0023](0023-y.md).", isId), [
+    { text: "**Replaces:** " },
+    { text: "ADR 0021", target: "0021-x.md", kind: "ref" },
+    { text: " and " },
+    { text: "ADR 0023", target: "0023-y.md", kind: "ref" },
+    { text: "." },
+  ]);
+  assert.deepEqual(L.mdLinkParts("no link here", isId), [{ text: "no link here" }]);
+  assert.deepEqual(L.mdLinkParts("", isId), []);
+});
+
+test("mdLinkParts: a web address is a web link; a relative file is a file link", () => {
+  assert.deepEqual(L.mdLinkParts("[guide](https://example.com/g)", isId), [{ text: "guide", target: "https://example.com/g", kind: "web" }]);
+  assert.equal(L.mdLinkParts("[site](HTTP://EXAMPLE.COM)", isId)[0].kind, "web");
+  assert.equal(L.mdLinkParts("[mail](mailto:a@example.com)", isId)[0].kind, "web");
+  assert.equal(L.mdLinkParts("[notes](notes.md)", isId)[0].kind, "file");
+  assert.equal(L.mdLinkParts("[ADR 0021](0021-x.md)", null)[0].kind, "file", "with IDs off, an ID is not a ref");
+});
+
+test("mdLinkParts never makes a dangerous scheme a web link", () => {
+  for (const target of ["javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "vbscript:x", "file:///etc/passwd", "//evil.example/x"])
+    for (const p of L.mdLinkParts(`[click](${target})`, isId)) assert.notEqual(p.kind, "web", target);
+});
+
+test("mdLinkParts reads a title and angle brackets, and leaves broken links as text", () => {
+  assert.deepEqual(L.mdLinkParts('[a](b.md "Title")', isId), [{ text: "a", target: "b.md", kind: "file" }]);
+  assert.deepEqual(L.mdLinkParts("[a](<b.md>)", isId), [{ text: "a", target: "b.md", kind: "file" }]);
+  for (const s of ["[a] (b.md)", "[a](b c.md)", "[](b.md)", "[a](", "a](b.md)"]) assert.ok(L.mdLinkParts(s, isId).every((p) => !p.kind), s);
+});

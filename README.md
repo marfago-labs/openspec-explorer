@@ -66,7 +66,7 @@ The bundled servers listen on `127.0.0.1` only and send no-cache headers.
 
 ## Features
 
-**Pages:** Overview, Dashboard, Focus, Pipeline, Timeline, Compare, Matrix, All requirements, a page per spec and per change, and Branches when you have several sources. Requirement IDs and `ADR` numbers are links. **Print** on a spec or a requirement gives a clean sheet with every scenario written out.
+**Pages:** Overview, Dashboard, Focus, Pipeline, Timeline, Compare, Matrix, All requirements, a page per spec and per change, and Branches when you have several sources. Requirement IDs are links. **Print** on a spec or a requirement gives a clean sheet with every scenario written out.
 
 **Archive readiness:** each in-progress change shows a checklist:
 
@@ -101,13 +101,19 @@ Keep the folder under version control and review the diff.
 
 **Keyboard:** `Ctrl+K` jumps to anything, `/` searches, and `g` followed by a letter goes to a page. `j` / `k` move between requirements, `e` edits, `p` prints, `y` copies a link. Press `?` for the full list.
 
-**Settings** (⚙) are stored in this browser only:
+**Settings** (⚙) are stored in this browser only, on one tab per topic:
 
-- **Requirement ID patterns:** one regular expression per line. Built in: IDs such as `REQ-12` or `LNK-03` (a capital-letter prefix, a dash and a number), `ADR 0021`, and `Matrix row 1-2`.
-- **"Not written yet" line:** the proposal line that introduces items still to write.
-- **Code search link:** an `http:` or `https:` address with `{id}` in it, for example `https://example.com/search?q={id}`. It adds a search icon next to each ID. The viewer makes no request itself.
-- **Quiet days** (default 7): when an in-progress change's files have had no edit for this long, it shows in "Gone quiet". This is hidden when file dates look like a fresh clone.
-- **Checks:** a warning before editing a main spec directly, and a Dashboard list of requirements that no change explains.
+- **Requirement IDs**
+  - **Requirement ID patterns:** one regular expression per line. Built in: IDs such as `REQ-12` or `LNK-03` (a capital-letter prefix, a dash and a number). An **Add** button each puts in two other styles some teams use: `ADR 0021` (architecture decision records) and `Matrix row 1-2`.
+  - **ADR folder:** with the ADR pattern on, a link such as `ADR 0021` that no requirement carries opens the record from this folder of the repository, read only (a file such as `0021-title.md`). Default `docs/adr`; empty opens nothing. ADRs are not part of OpenSpec.
+- **Code & AI agents**
+  - **Code search link:** an `http:` or `https:` address with `{id}` in it, for example `https://example.com/search?q={id}`. It adds a search icon next to each ID. The viewer makes no request itself.
+  - **Agent instructions:** the two lines that ask AI agents to give requirements IDs and to write them in tests and code, with Copy buttons (see [Tracing requirements to tests and code](#tracing-requirements-to-tests-and-code)).
+- **Changes & checks**
+  - **"Not written yet" line:** the proposal line that introduces items still to write.
+  - **Quiet days** (default 7): when an in-progress change's files have had no edit for this long, it shows in "Gone quiet". This is hidden when file dates look like a fresh clone.
+  - **Checks:** a warning before editing a main spec directly, and a Dashboard list of requirements that no change explains.
+- **Sources**, with several sources: rename, hide or choose the base.
 
 ## Tracing requirements to tests and code
 

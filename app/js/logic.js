@@ -184,6 +184,34 @@
       { id: "issues", label: "Report a problem", url: REPO + "/issues" },
     ];
   }
-  const api = { REPO, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  // ADR links (only with the ADR pattern on in Settings): the number in a reference ("ADR 0023", "ADR-23"), whether a file
+  // name is that record ("0023-title.md", "adr-0023-title.md"), and the ADR folder setting: a folder inside the repository
+  function adrDirCheck(dir) {
+    const d = String(dir || "").trim().replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
+    if (!d) return { ok: true, dir: "" };
+    if (/^\/|^[A-Za-z]:/.test(d) || d.split("/").some((p) => !p || p === "." || p === "..")) return { ok: false, error: "The ADR folder must be a folder inside the repository, such as docs/adr." };
+    return { ok: true, dir: d };
+  }
+  function adrNumber(ref) { const m = /^ADR[ -]?(\d+)$/i.exec(String(ref).trim()); return m ? Number(m[1]) : null; }
+  function isAdrFile(name, n) { const m = /^(?:adr[-_ ]?)?(\d+)(?:[-_ .][^/]*)?\.md$/i.exec(name); return !!m && n != null && Number(m[1]) === n; }
+
+  // [text](target) in Markdown, split out of a line: plain text parts, and links of three kinds. "ref" when the text is an
+  // ID (isRef says so), "web" for an http:, https: or mailto: address, and "file" for anything else, which includes a
+  // relative file the page cannot place and any other scheme (javascript: and the like are never made clickable)
+  const MD_LINK = /\[([^\]\n]+)\]\(\s*<?([^()\s<>]+)>?(?:\s+"[^"]*")?\s*\)/g;
+  function mdLinkParts(s, isRef) {
+    const str = String(s), out = [];
+    let at = 0;
+    for (const m of str.matchAll(MD_LINK)) {
+      if (m.index > at) out.push({ text: str.slice(at, m.index) });
+      const [all, text, target] = m;
+      out.push({ text, target, kind: isRef && isRef(text) ? "ref" : /^(https?:|mailto:)/i.test(target) ? "web" : "file" });
+      at = m.index + all.length;
+    }
+    if (at < str.length) out.push({ text: str.slice(at) });
+    return out;
+  }
+
+  const api = { REPO, mdLinkParts, adrDirCheck, adrNumber, isAdrFile, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

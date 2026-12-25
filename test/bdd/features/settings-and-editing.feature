@@ -96,3 +96,19 @@ Feature: Settings and editing
     Then the settings show the ID instruction
     When I copy the ID instruction
     Then the clipboard holds the ID instruction
+
+  Scenario: Settings shows one tab at a time, starting with the requirement IDs
+    When I open the settings
+    Then the settings tabs are "Requirement IDs, Code & AI agents, Changes & checks"
+    And the settings tab "Requirement IDs" is shown
+    When I open the settings tab "Changes & checks"
+    Then the settings tab "Changes & checks" is shown
+    And the field "ID patterns" is not visible
+
+  Scenario: A mistake on another tab opens that tab when saving
+    When I open the settings
+    And I set the quiet days to "0"
+    And I open the settings tab "Requirement IDs"
+    And I save the settings
+    Then the settings tab "Changes & checks" is shown
+    And the settings dialog says "quiet days"

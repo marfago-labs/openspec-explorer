@@ -69,11 +69,23 @@
   <p class="help appver applinks" id="applinks"></p></div></div>
 <div id="settings" hidden><div class="pbox helpbox setbox" role="dialog" aria-labelledby="set-title">
   <div class="sethead"><h2 id="set-title">Settings</h2><p class="hint">Remembered in this browser only. Nothing is written to the folder.</p></div>
+  <div class="settabs" id="settabs" role="tablist" aria-label="Settings sections">
+    <button type="button" role="tab" data-settab="ids">Requirement IDs</button>
+    <button type="button" role="tab" data-settab="code">Code &amp; AI agents</button>
+    <button type="button" role="tab" data-settab="changes">Changes &amp; checks</button>
+    <button type="button" role="tab" data-settab="sources" id="settab-sources" hidden>Sources</button>
+  </div>
   <div class="setbody">
-  <section class="setgrp"><h3>Requirement IDs</h3>
+  <section class="setgrp" role="tabpanel" data-settab-panel="ids">
     <div class="field"><label for="set-ids">ID patterns</label>
-      <p class="help">One regular expression per line. An ID at the start of a requirement title becomes a tag; the same text anywhere becomes a link. Built in: <code>REQ-12</code>, <code>FR-3</code>, <code>ADR 0021</code>, <code>Matrix row 1-2</code>. Delete a line to turn one off.</p>
-      <textarea id="set-ids" rows="3" spellcheck="false"></textarea></div>
+      <p class="help">One regular expression per line. An ID at the start of a requirement title becomes a tag; the same text anywhere becomes a link. Built in: <code>REQ-12</code>, <code>FR-3</code>. Delete a line to turn one off.</p>
+      <textarea id="set-ids" rows="3" spellcheck="false"></textarea>
+      <div id="set-idsugg" class="idsugg" aria-label="Other ID styles to add"></div></div>
+    <div class="field"><label for="set-adr">ADR folder <span class="opt">with the ADR pattern</span></label>
+      <p class="help">Where the repository keeps its decision records. A link such as <code>ADR 0021</code> that no requirement carries opens the record there, read only (a file such as <code>0021-title.md</code>). ADRs are not part of OpenSpec. Empty: no record is opened.</p>
+      <input id="set-adr" spellcheck="false" placeholder="docs/adr"></div>
+  </section>
+  <section class="setgrp" role="tabpanel" data-settab-panel="code">
     <div class="field"><label for="set-code">Code search link <span class="opt">optional</span></label>
       <p class="help">A web address with <code>{id}</code> where the ID goes. Each ID then gets a search icon that opens it in a new tab.</p>
       <input id="set-code" spellcheck="false" placeholder="https://example.com/search?q={id}">
@@ -87,19 +99,18 @@
           <div class="agentrule"><code id="set-rule"></code><button id="set-copyrule" type="button" class="mini">Copy</button></div>
           <div id="set-rulecheck" class="rulechecks" aria-live="polite" hidden></div></div></div></div>
   </section>
-  <section class="setgrp"><h3>Changes</h3>
+  <section class="setgrp" role="tabpanel" data-settab-panel="changes">
     <div class="field"><label for="set-later">"Not written yet" line in a proposal</label>
       <p class="help">A regular expression for the line that introduces items still to be written. A change with such items is not ready to archive.</p>
       <input id="set-later" spellcheck="false"></div>
     <div class="field inline"><label for="set-stale">Quiet after</label>
       <input id="set-stale" type="number" min="1" max="365" step="1"><span class="unit">days without an edit</span></div>
     <p class="help">An in-progress change with no edit for that long is flagged on the Overview.</p>
-  </section>
-  <section class="setgrp"><h3>Checks</h3>
+    <h3>Checks</h3>
     <label class="chk"><input type="checkbox" id="set-warn"> Warn when editing a main spec directly</label>
     <label class="chk"><input type="checkbox" id="set-untraced"> Dashboard: list requirements no change explains</label>
   </section>
-  <section class="setgrp" id="set-sources" hidden><h3>Sources</h3>
+  <section class="setgrp" id="set-sources" role="tabpanel" data-settab-panel="sources">
     <p class="help">Each source is one openspec folder, for example one git worktree per branch. The label is only a name. The base is the source the others are compared with.</p>
     <div id="set-srclist"></div>
   </section>

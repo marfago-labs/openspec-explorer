@@ -71,7 +71,7 @@ const shots = [
       await req.locator("details.mentions > summary").click();
       await req.scrollIntoViewIfNeeded();
     }
-    if (o.settings) { await page.click("#setbtn"); await page.locator(".rulecheck").first().waitFor(); }
+    if (o.settings) { await page.click("#setbtn"); await page.click('#settabs [data-settab="code"]'); await page.locator(".rulecheck").first().waitFor(); }
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(OUT, name + ".png") });
     await page.context().close();
