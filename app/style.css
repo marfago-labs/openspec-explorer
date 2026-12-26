@@ -408,10 +408,17 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 
 /* ---------- responsive: tablet and phone ---------- */
 #scrim { display: none; }
-#menu { display: inline-flex; width: 36px; padding: 4px 0; justify-content: center; }
+/* the menu button: a plain icon, so it reads as the menu's own control and not as a second logo beside the app's,
+   centred over the menu's icon column (the margins undo the header's padding: 16px wide, 12px up to 900px, 8px up to 640px) */
+#menu { display: inline-flex; flex: none; width: 36px; padding: 4px 0; justify-content: center; align-items: center; margin-left: -8px;
+  background: transparent; border-color: transparent; color: var(--ink); }
+#menu .ic { width: 18px; height: 18px; }   /* the size of the rail's icons */
+#menu:hover { background: var(--hover); border-color: transparent; color: var(--ink); }
+#menu:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* the rail: the menu narrowed to its icons and counts (wide screens only; a narrow screen slides the full menu in) */
 @media (min-width: 901px) {
   body.navrail #tree { width: 62px; padding: 10px 5px; overflow-x: hidden; }
+  body.navrail #menu { margin-left: -3.5px; }   /* over the rail's icons */
   body.navrail #tree .tfilter, body.navrail #tree .lab, body.navrail #tree .chev, body.navrail #tree .hint, body.navrail #tree details > :not(summary) { display: none !important; }
   body.navrail #tree a, body.navrail #tree summary { position: relative; justify-content: center; height: 36px; padding: 0; margin: 0; overflow: visible; text-transform: none; letter-spacing: 0; }
   body.navrail #tree .ic { width: 18px; height: 18px; }
@@ -430,7 +437,8 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 }
 
 @media (max-width: 900px) {
-  #menu { display: inline-flex; }
+  #menu { display: inline-flex; margin-left: -4px; }
+  body.navopen #menu { background: var(--hover); color: var(--ink); }   /* pressed while the menu is slid in */
   #layout { position: relative; }
   #tree { position: absolute; top: 0; bottom: 0; left: 0; z-index: 30; width: min(300px, 86vw); transform: translateX(-102%); transition: transform .2s ease; box-shadow: none; }
   body.navopen #tree { transform: none; box-shadow: 6px 0 24px rgba(0,0,0,.28); }
@@ -471,6 +479,7 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 
 @media (max-width: 640px) {
   header { flex-wrap: nowrap; gap: 6px; padding: 8px; }
+  #menu { margin-left: 0; }   /* the header's 8px already centres it over the menu's icons */
   header button { padding-left: 9px; padding-right: 9px; }
   #open .lbl { display: none; } #open .lbl-s { display: inline; }
   #reopen .lbl, #reload .lbl, #searchbtn .lbl, #updatechip .lbl { display: none; }
