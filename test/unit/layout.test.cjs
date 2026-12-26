@@ -144,3 +144,26 @@ test("after Later, the New version button sits in the top bar at every width, ke
   assert.match(html, /<p class="help appver appupdate" id="appupdate" hidden>/);
   assert.match(html, /id="appcheck" class="mini">Check for a new version<\/button>/);
 });
+
+test("the menu button is a plain icon: no border or fill until pointed at, a ring for the keyboard, never squeezed", () => {
+  assert.match(css, /#menu \{[^}]*flex: none;[^}]*width: 36px;/, "the top bar never squeezes it");
+  assert.match(css, /#menu \{[^}]*background: transparent; border-color: transparent;/);
+  assert.match(css, /#menu:hover \{ background: var\(--hover\); border-color: transparent;/);
+  assert.match(css, /#menu:focus-visible \{ outline: 2px solid var\(--accent\);/);
+  assert.match(css, /#menu \.ic \{ width: 18px; height: 18px; \}/);
+  assert.match(css, /body\.navrail #tree \.ic \{ width: 18px; height: 18px; \}/, "the same size as the rail's icons");
+});
+test("the menu button's margin undoes the top bar's padding at each width, so it sits over the menu's icons", () => {
+  // the menu's icons sit 26px from the left at full width: padding + margin + half the 36px button = 26
+  const at900 = mediaBlocks(css, "(max-width: 900px)").join("\n"), at640 = mediaBlocks(css, "(max-width: 640px)").join("\n");
+  const rail = mediaBlocks(css, "(min-width: 901px)").join("\n");
+  assert.match(css, /\nheader \{[^}]*padding: 8px 16px;/);
+  assert.match(css, /\n#menu \{[^}]*margin-left: -8px;/, "wide: 16 - 8 + 18 = 26");
+  assert.match(at900, /header \{ padding: 8px 12px;/);
+  assert.match(at900, /#menu \{ display: inline-flex; margin-left: -4px; \}/, "up to 900px: 12 - 4 + 18 = 26");
+  assert.match(at640, /header \{[^}]*padding: 8px;/);
+  assert.match(at640, /#menu \{ margin-left: 0; \}/, "up to 640px: 8 + 0 + 18 = 26");
+  assert.match(rail, /body\.navrail #tree \{ width: 62px;/);
+  assert.match(rail, /body\.navrail #menu \{ margin-left: -3\.5px; \}/, "the rail: 16 - 3.5 + 18 = 30.5, the middle of its 62px less its border");
+  assert.match(at900, /body\.navopen #menu \{ background: var\(--hover\);/, "pressed while the menu is slid in");
+});

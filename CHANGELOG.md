@@ -41,6 +41,8 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 
 ### Fixed
 
+- The menu button at the top left is a plain icon, with no box until you point at it, so it no longer looks like a second logo beside the app's. It sits over the menu's icons at every width, full or collapsed to a rail, and the top bar no longer squeezes it just above 900 pixels.
+
 - The Dashboard's charts count in the same blue as links and highlights, so the page has one blue, and colour beyond it always means a state.
 - In "Scenarios per requirement", the 0 column is amber, as "no test" is, when some requirements have no scenario, and its tooltip says each needs one. Before, it was red, the colour of a removed requirement.
 - The Dashboard's "What each change did to the requirements" bars use the same colours as the ADDED, MODIFIED and REMOVED badges: green, amber and red. Before, they were blue, orange and green, so green meant added on a card and removed on the Dashboard.
