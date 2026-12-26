@@ -178,6 +178,19 @@
   function buildLabel(build) {
     return build.tag ? versionInfo(build.tag.replace(/^v/, ""), build).label : build.commit;
   }
+  // What the page shows about a newer version, so "Later" never hides it for good:
+  // the bar until Later; after Later, a button at the top that brings the bar back; in the help dialog, a line with
+  // Reload while one is known. check: "" | "checking" | "same" | "failed", the last check asked for in the help dialog.
+  function updateView({ found, dismissed = "", check = "" } = {}) {
+    const has = !!(found && found.commit);
+    return {
+      bar: has && found.commit !== dismissed,
+      chip: has && found.commit === dismissed,
+      line: has ? `${buildLabel(found)} is available.` : "",
+      msg: has ? "" : check === "checking" ? "Checking…" : check === "same" ? "This is the newest version."
+        : check === "failed" ? "Could not check: the server did not answer." : "",
+    };
+  }
   // Links in the help dialog. The changelog is the one this copy was built from: the release tag, the commit of a
   // build between releases, or main for local files (which commit they hold is not known).
   const REPO = "https://github.com/marfago-labs/openspec-explorer";
@@ -334,6 +347,6 @@
     return out;
   }
 
-  const api = { REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  const api = { REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -25,7 +25,7 @@ Given("I have opened the viewer", async function () { await this.openViewer(); }
 When("I go to {string}", async function (route) { await this.go(route); });
 Given("I am on {string}", async function (route) { if (!this.opened) { await this.openViewer(); this.opened = true; } await this.go(route); });
 When("I click the link or button {string}", async function (text) {
-  await this.page.locator("a, button").filter({ hasText: new RegExp("^\\s*" + text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$") }).first().click();
+  await this.page.locator("a:visible, button:visible").filter({ hasText: new RegExp("^\\s*" + text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$") }).first().click();
 });
 When("I click the tab {string}", async function (label) {
   await this.page.locator(".ctabs a").filter({ hasText: label }).first().click();
