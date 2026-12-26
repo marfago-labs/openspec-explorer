@@ -8,3 +8,4 @@ test-results/
 .env.*
 *.pem
 *.key
+app/demo.json

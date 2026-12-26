@@ -1,0 +1,21 @@
+{
+  "about": "How tools/add-demo.mjs packs this folder for the hosted copy. dot-git is named .git in the demo (git cannot keep a folder called .git). Ages are days since a file was last changed; the longest matching prefix wins.",
+  "root": "shortlink-workspace",
+  "copy": [
+    { "from": "shortlink/openspec/", "to": "shortlink-analytics/openspec/", "except": ["changes/add-qr-codes/"] }
+  ],
+  "age": {
+    "": 9,
+    "shortlink/openspec/changes/archive/": 14,
+    "shortlink/openspec/changes/expiring-links/": 11,
+    "shortlink/openspec/changes/add-analytics/": 2,
+    "shortlink/openspec/changes/add-qr-codes/": 0.2,
+    "shortlink-analytics/openspec/changes/add-analytics/": 0.1,
+    "shortlink-analytics/src/": 0.1,
+    "shortlink-analytics/test/": 0.1
+  },
+  "settings": {
+    "ids": ["[A-Z][A-Z0-9]{1,5}-\\d+", "ADR[ -]\\d+"],
+    "scanTests": ["checks/"]
+  }
+}

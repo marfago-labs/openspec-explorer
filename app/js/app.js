@@ -204,11 +204,11 @@ async function loadDir(dir) {
     for (const x of loaded) Object.assign(x, await readGit(x, dir));
     rootDir = dir;
     sources = loaded;
-    scans = await savedScans(dir, loaded);
+    scans = demo ? scans : await savedScans(dir, loaded);   // DM-03 the demo keeps its scans in memory only
     originHead = loaded.map((x) => x.originHead).find(Boolean) || "";
     gitRefs = loaded.map((x) => x.refs).filter(Boolean).reduce((a, r) => ({ local: [...a.local, ...r.local], remote: [...a.remote, ...r.remote], checkedOut: [...a.checkedOut, ...r.checkedOut] }), { local: [], remote: [], checkedOut: [] });
     relabel();
-    idb.set(dir);
+    if (!demo) idb.set(dir);   // DM-03 a reload opens the demo again, not as the last folder
     $("reload").hidden = false;
     $("reopen").hidden = true;
     const wanted = localStorage.getItem(SRC_ACTIVE_KEY);
@@ -218,6 +218,7 @@ async function loadDir(dir) {
     renderSourceSwitch();
     sourceStatus();
     render();
+    if (demo && !scans.has(activeKey)) await runScan();   // DM-02 the demo shows its tests at once
   } catch (e) {
     status.textContent = `Error: ${e.name}: ${e.message}`;
     console.error(e);
@@ -250,15 +251,18 @@ function useSource(key) {
   files = x.files;
   rebuild();
   renderSourceSwitch(); sourceStatus(); render();
+  if (demo && !scans.has(key)) runScan();
 }
 
 async function pickFolder() {
   let dir;
+  if (!window.showDirectoryPicker) { $("status").textContent = "This browser has no folder access. Use Chrome or Edge."; return; }
   try { dir = await window.showDirectoryPicker({ mode: "readwrite" }); }
   catch (e) {
     $("status").textContent = e.name === "AbortError" ? "No folder picked." : `Folder refused: ${e.name}: ${e.message}`;
     return;
   }
+  if (demo) leaveDemo();
   await loadDir(dir);
 }
 $("srcsel").onchange = (e) => useSource(e.target.value);
@@ -296,7 +300,8 @@ async function writeFile(path, text) {
 const SETTINGS_KEY = "sv-settings";
 // RL-01 RL-06 codeSearch is empty by default, and like every setting it is kept in this browser only
 const settingsDefaults = () => ({ ...P.DEFAULTS, warnMain: true, untraced: true, staleDays: 7, codeSearch: "", adrDir: "docs/adr", scanTests: [], scanSkip: [] });
-let settings = (() => { try { return { ...settingsDefaults(), ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch { return settingsDefaults(); } })();
+const savedSettings = () => { try { return { ...settingsDefaults(), ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch { return settingsDefaults(); } };
+let settings = savedSettings();
 let REF_RE = /(?!)/g;
 // RL-04 ID tags, each with a small "search the code" icon when the Code search link setting is filled in
 function idTags(ids, sep = "") {
@@ -1258,7 +1263,7 @@ async function runScan() {
     const res = await SC.scanTree(x.parent, { ids: scanIds(), limits, rules: scanRules(), onProgress: (n) => busy(true, `Scanning code: ${n} files`) });
     const sc = { ...res, at: Date.now(), limits };
     scans.set(x.key, sc);
-    idb.set(SC.packScan(sc), scanKey(rootDir, x));
+    if (!demo) idb.set(SC.packScan(sc), scanKey(rootDir, x));
   } catch (e) {
     $("status").textContent = `Code scan failed: ${e.name}: ${e.message}`;
     console.error(e);
@@ -1832,7 +1837,7 @@ $("set-save").onclick = () => {
   if (!discardOk()) return;   // saving Settings redraws the page, which would drop an unsaved edit
   settings = { ids, later, warnMain: $("set-warn").checked, untraced: $("set-untraced").checked, staleDays: stale, codeSearch, adrDir: adrChk.dir,
     scanTests: rules.tests.map((t) => t.src), scanSkip: rules.skip.map((x) => x.src) };
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  if (!demo) localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));   // DM-03 the demo's settings last until it is left
   saveSettingsSources();
   applySettings();
   setToggle(false);
@@ -1984,13 +1989,121 @@ $("appcheck").onclick = async () => {
 };
 showUpdate();
 
+// ---------- the demo (hosted copy only) ----------
+// DM-01 tools/add-demo.mjs adds the meta tag and demo.json to the hosted copy; the npm package and local runs have neither.
+// DM-02 the demo is a made-up project opened from memory: nothing on the computer is read or written.
+// DM-03 its edits and settings last until the page is reloaded or the demo is left; a reload starts it again.
+const DEMO_URL = (document.querySelector('meta[name="openspec-demo"]') || { content: "" }).content || "";
+const DEMO_KEY = "sv-demo";
+let demo = false;
+async function openDemo() {
+  if (!discardOk()) return;
+  let data;
+  await busy(true, "Opening the demo ...");
+  try {
+    const res = await fetch(DEMO_URL, { cache: "no-cache" });
+    if (!res.ok) throw new Error(`the server answered ${res.status}`);
+    data = await res.json();
+  } catch (e) {
+    busy(false);
+    sessionStorage.removeItem(DEMO_KEY);
+    $("status").textContent = `The demo could not be opened: ${e.message}`;
+    return;
+  }
+  demo = true;
+  sessionStorage.setItem(DEMO_KEY, "1");
+  settings = { ...settingsDefaults(), ...(data.settings || {}) };
+  applySettings();
+  scans = new Map();
+  document.body.classList.add("demo");
+  $("demobar").hidden = false;
+  $("apptourrow").hidden = false;
+  await loadDir(MemFolder.memFolder(data.files, data.root || "demo"));
+  if (!sessionStorage.getItem(TOUR_KEY)) { sessionStorage.setItem(TOUR_KEY, "1"); tourStart(); }   // DM-04 the tour starts once a session
+}
+function leaveDemo() {
+  demo = false;
+  sessionStorage.removeItem(DEMO_KEY);
+  settings = savedSettings();
+  applySettings();
+  scans = new Map();
+  document.body.classList.remove("demo");
+  $("demobar").hidden = true;
+  $("apptourrow").hidden = true;
+  tourEnd();
+}
+$("demo").onclick = openDemo;
+$("demoleave").onclick = () => { if (!discardOk()) return; leaveDemo(); location.hash = ""; location.reload(); };
+$("demotour").onclick = () => tourStart();
+$("apptour").onclick = () => { helpToggle(false); tourStart(); };
+
+// ---------- the tour of the demo ----------
+// DM-04 one step for each view: it opens the page and points at the page's entry in the menu
+const TOUR_KEY = "sv-demo-tour";
+const tour = { n: -1, back: null };
+function tourStart() { tour.back = document.activeElement; tourShow(0); }
+function tourEnd() {
+  if (tour.n < 0) return;
+  tour.n = -1;
+  $("tour").hidden = true;
+  document.querySelectorAll(".tourmark").forEach((el) => el.classList.remove("tourmark"));
+  if (tour.back && tour.back.isConnected) tour.back.focus();
+}
+function tourShow(n) {
+  const steps = SpecTour.STEPS;
+  if (n < 0 || n >= steps.length) return tourEnd();
+  const st = steps[n];
+  tour.n = n;
+  if (location.hash.slice(1) !== st.go) go(st.go);
+  $("tour-n").textContent = `${n + 1} of ${steps.length}`;
+  $("tour-title").textContent = st.title;
+  $("tour-text").textContent = st.text;
+  $("tour-back").hidden = n === 0;
+  $("tour-next").textContent = n === steps.length - 1 ? "Done" : "Next";
+  $("tour-end").hidden = n === steps.length - 1;   // Done ends it
+  $("tour").hidden = false;
+  requestAnimationFrame(tourPlace);
+  $("tour-next").focus();
+}
+function tourPlace() {
+  if (tour.n < 0) return;
+  const st = SpecTour.STEPS[tour.n], box = $("tour");
+  document.querySelectorAll(".tourmark").forEach((el) => el.classList.remove("tourmark"));
+  const mark = st.mark ? document.querySelector(st.mark) : null;
+  const shown = mark && mark.offsetParent && !(narrow.matches && mark.closest("#tree")) ? mark : null;   // the slide-in menu is closed on a narrow screen
+  if (shown) { shown.classList.add("tourmark"); if (shown.closest("#tree")) shown.scrollIntoView({ block: "nearest" }); }
+  const r = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width, height: b.height }; };
+  const at = SpecTour.place(shown ? r(shown) : null, r(box), { width: innerWidth, height: innerHeight, top: document.querySelector("header").getBoundingClientRect().bottom }, narrow.matches);
+  box.classList.toggle("sheet", !!at.sheet);
+  box.classList.toggle("arrow", at.arrow === "left");
+  box.classList.toggle("arrowup", at.arrow === "up");
+  box.style.left = at.sheet ? "" : at.left + "px";
+  box.style.top = at.sheet ? "" : at.top + "px";
+}
+$("tour-next").onclick = () => tourShow(tour.n + 1);
+$("tour-back").onclick = () => tourShow(tour.n - 1);
+$("tour-end").onclick = () => tourEnd();
+window.addEventListener("resize", () => requestAnimationFrame(tourPlace));
+window.addEventListener("hashchange", () => requestAnimationFrame(tourPlace));
+// while the tour is open its keys come first: Esc ends it, the arrows move, and the viewer's own shortcuts wait
+document.addEventListener("keydown", (e) => {
+  if (tour.n < 0) return;
+  const inBox = $("tour").contains(e.target);
+  if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); tourEnd(); }
+  else if (e.key === "ArrowRight" && (inBox || e.target === document.body)) { e.preventDefault(); e.stopImmediatePropagation(); tourShow(tour.n + 1); }
+  else if (e.key === "ArrowLeft" && (inBox || e.target === document.body)) { e.preventDefault(); e.stopImmediatePropagation(); if (tour.n > 0) tourShow(tour.n - 1); }
+  else if ((inBox || e.target === document.body) && e.key.length === 1 && e.key !== "?" && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopImmediatePropagation();   // g d would open another page under the tour
+}, true);
+
 // Offline copy and "Install app" (sw.js). Network first, so a reload always shows the newest files when online.
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("sw.js").catch(() => { /* the viewer works without it */ });
 }
 
 (async function init() {
-  if (!window.showDirectoryPicker) { $("status").textContent = "This browser has no folder access. Use Chrome or Edge."; return; }
+  if (DEMO_URL) $("demostart").hidden = false;
+  if (DEMO_URL && sessionStorage.getItem(DEMO_KEY)) { openDemo(); return; }
+  if (!window.showDirectoryPicker) { $("status").textContent = "This browser has no folder access. Use Chrome or Edge." + (DEMO_URL ? " You can still try the demo." : ""); return; }
   const last = await idb.get();
   if (!last) return;
   // Same folder as last time: load it at once if the browser still allows it (the page stays on its current route).

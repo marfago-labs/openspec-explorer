@@ -9,7 +9,7 @@ const CACHE = `openspec-explorer-${APP_VERSION}${APP_BUILD && APP_BUILD.commit ?
 // Every file of the app. test/unit/pwa.test.cjs fails if a file in app/ is missing here.
 const FILES = [
   "./", "index.html", "style.css", "manifest.webmanifest",
-  "js/version.js", "js/build.js", "js/theme.js", "js/parse.js", "js/sources.js", "js/branches.js", "js/scan.js", "js/logic.js", "js/dashboard.js", "js/app.js",
+  "js/version.js", "js/build.js", "js/theme.js", "js/parse.js", "js/sources.js", "js/branches.js", "js/scan.js", "js/logic.js", "js/dashboard.js", "js/memfs.js", "js/tour.js", "js/app.js",
   "icons/icon.svg", "icons/icon-maskable.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
 ];
 

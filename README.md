@@ -18,7 +18,7 @@ openspec/
 
 ## Quick start
 
-Open the hosted copy at <https://marcofago.com/openspec-explorer/>, with nothing to install. It counts visits with Cloudflare Web Analytics, without cookies and without the names in the address; the local copy counts nothing. Or run it locally:
+Open the hosted copy at <https://marcofago.com/openspec-explorer/>, with nothing to install. To look around first, click **Try the demo** on its start screen: a made-up project opens in the tab, with a short tour of every view, and nothing on your computer is read. The hosted copy counts visits with Cloudflare Web Analytics, without cookies and without the names in the address; the local copy counts nothing. Or run it locally:
 
 ```
 npx openspec-explorer
@@ -208,8 +208,9 @@ CI (`.github/workflows/`):
 | Path | Purpose |
 |---|---|
 | `app/` | The whole viewer, served as is. `index.html`, `style.css`, `manifest.webmanifest`, `sw.js`, `icons/` |
-| `app/js/parse.js`, `logic.js`, `branches.js`, `scan.js`, `sources.js`, `dashboard.js` | Parsing and rules. Pure code with no DOM, tested in Node |
+| `app/js/parse.js`, `logic.js`, `branches.js`, `scan.js`, `sources.js`, `dashboard.js`, `memfs.js`, `tour.js` | Parsing and rules. Pure code with no DOM, tested in Node. `memfs.js` is the demo's folder held in memory, `tour.js` the steps of its tour |
 | `app/js/app.js`, `theme.js`, `version.js`, `build.js` | The interface, the theme set before the first paint, the version (set by `npm version`), and where this copy was built from (stamped by the publishing workflows) |
+| `demo/` | The made-up project of the hosted copy's demo: two checkouts with specs, changes, code, tests and ADRs. `tools/add-demo.mjs` packs it into `app/demo.json` when the hosted copy is published (`dot-git` becomes `.git`, as git cannot keep a folder of that name) |
 | `bin/` | The `openspec-explorer` command and its local server |
 | `tools/` | Local servers, the version sync, the build stamp, the changelog step of a release, icon rendering and `screenshots.cjs` (retakes `docs/screenshots/`) |
 | `CHANGELOG.md` | What each version changed; each GitHub release takes its text from it |

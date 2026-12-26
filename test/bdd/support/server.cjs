@@ -1,7 +1,7 @@
 // A tiny static server for app/, on a free port, so each test run is self-contained.
 const http = require("node:http"), fs = require("node:fs"), path = require("node:path");
 const root = path.resolve(__dirname, "..", "..", "..", "app");
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
 
 function start() {
   const server = http.createServer((req, res) => {
