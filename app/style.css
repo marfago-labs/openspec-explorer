@@ -228,7 +228,7 @@ ul.tasks.marked li.task:has(input:checked) { border-left-color: var(--ok-ink); }
 .helpbox .appdetail { margin: 2px 0 0; font-size: 12px; }
 .helpbox .applinks { margin: 6px 0 0; font-size: 12px; }
 .helpbox .visits { margin: 6px 0 0; font-size: 12px; color: var(--ink-2); }   /* hosted copy only: tools/add-analytics.mjs */
-.verkind { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--mod-ink); font-size: 12px; font-weight: 500; }
+.verkind { margin-left: 8px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; display: inline-block; background: var(--warn-bg); color: var(--mod-ink); font-size: 12px; font-weight: 500; }
 .startver { margin-top: 4px; font-size: 12px; }
 .keys h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
 .keys p { margin: 3px 0; font-size: 14px; }
@@ -473,7 +473,7 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
   header { flex-wrap: nowrap; gap: 6px; padding: 8px; }
   header button { padding-left: 9px; padding-right: 9px; }
   #open .lbl { display: none; } #open .lbl-s { display: inline; }
-  #reopen .lbl, #reload .lbl, #searchbtn .lbl { display: none; }
+  #reopen .lbl, #reload .lbl, #searchbtn .lbl, #updatechip .lbl { display: none; }
   #searchbtn { margin-left: auto; min-width: 0; }
 }
 
@@ -710,6 +710,13 @@ span.tchip { cursor: default; }
 /* A new version on the server: a quiet notice in the corner, never a forced reload */
 #updatebar { position: fixed; z-index: 35; right: 16px; bottom: 16px; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; box-shadow: var(--shadow); font-size: 14px; }
 #updatebar span { margin-right: 4px; }
+/* after Later: the way back to the bar, at every width (the help button is hidden on a narrow screen) */
+#updatechip { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+#updatechip[hidden] { display: none; }
+.helpbox .appupdate, .helpbox .appcheck { margin: 8px 0 0; font-size: 13px; display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+.helpbox .appupdate { color: var(--ink); font-weight: 600; }
+.helpbox .appupdate[hidden], .helpbox .appcheck[hidden] { display: none; }
+.helpbox #appcheckmsg:empty { display: none; }
 @media (max-width: 600px) { #updatebar { left: 16px; flex-wrap: wrap; } #updatebar span { flex-basis: 100%; } }
 /* the change you focus on, wherever a change is named */
 .fstar { color: var(--mod-ink); font-style: normal; font-weight: 400; margin-left: 2px; }

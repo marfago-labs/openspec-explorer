@@ -143,3 +143,47 @@ test("buildLabel names the served version as the page would show it", () => {
   assert.equal(L.buildLabel({ tag: "v0.2.0", ahead: 4, commit: "def5678" }), "0.2.0+4 (def5678)");
   assert.equal(L.buildLabel({ tag: null, ahead: null, commit: "def5678" }), "def5678");
 });
+
+// ----- after Later, the newer version can still be found: a button at the top and a line in the help dialog
+test("updateView: nothing found offers nothing", () => {
+  assert.deepEqual(L.updateView({}), { bar: false, chip: false, line: "", msg: "" });
+  assert.deepEqual(L.updateView(), { bar: false, chip: false, line: "", msg: "" });
+  assert.deepEqual(L.updateView({ found: { tag: "v0.2.0" } }), { bar: false, chip: false, line: "", msg: "" }, "a build with no commit is not one");
+});
+test("updateView: a newer version shows the bar and the help line, not the button", () => {
+  const found = { tag: "v0.2.0", ahead: 2, commit: "def5678" };
+  assert.deepEqual(L.updateView({ found }), { bar: true, chip: false, line: "0.2.0+2 (def5678) is available.", msg: "" });
+});
+test("updateView: after Later the bar goes, and the button at the top and the help line stay", () => {
+  const found = { tag: "v0.2.0", ahead: 2, commit: "def5678" };
+  assert.deepEqual(L.updateView({ found, dismissed: "def5678" }), { bar: false, chip: true, line: "0.2.0+2 (def5678) is available.", msg: "" });
+});
+test("updateView: a version newer than the one put off brings the bar back", () => {
+  const found = { tag: "v0.2.0", ahead: 3, commit: "0a1b2c3" };
+  const v = L.updateView({ found, dismissed: "def5678" });
+  assert.deepEqual([v.bar, v.chip, v.line], [true, false, "0.2.0+3 (0a1b2c3) is available."]);
+});
+test("updateView: a release is named by its version alone", () => {
+  assert.equal(L.updateView({ found: { tag: "v0.3.0", ahead: 0, commit: "aaa1111" } }).line, "0.3.0 is available.");
+});
+test("updateView: the help dialog's own check says how it went, unless a version was found", () => {
+  assert.equal(L.updateView({ check: "checking" }).msg, "Checking…");
+  assert.equal(L.updateView({ check: "same" }).msg, "This is the newest version.");
+  assert.equal(L.updateView({ check: "failed" }).msg, "Could not check: the server did not answer.");
+  assert.equal(L.updateView({ check: "" }).msg, "");
+  assert.equal(L.updateView({ found: { tag: "v0.3.0", commit: "a" }, check: "same" }).msg, "", "the line says it instead");
+});
+
+test("the check for a new version is never answered from the offline copy, so offline it says it could not check", () => {
+  const sw = fs.readFileSync(path.join(root, "app", "sw.js"), "utf8");
+  const js = fs.readFileSync(path.join(root, "app", "js", "app.js"), "utf8");
+  assert.match(js, /fetch\("js\/build\.js\?fresh=1", \{ cache: "no-store" \}\)/);
+  assert.match(sw, /const fresh = new URL\(req\.url\)\.searchParams\.has\("fresh"\);/);
+  assert.match(sw, /if \(res\.ok && !fresh\)/, "not kept in the cache either");
+  assert.match(sw, /\.catch\(\(\) => \(fresh \? Response\.error\(\) : caches\.match/);
+});
+test("? opens the help before a folder is open: the help holds the version and any update", () => {
+  const js = fs.readFileSync(path.join(root, "app", "js", "app.js"), "utf8");
+  const at = (s) => { const i = js.indexOf(s); assert.ok(i > 0, s); return i; };
+  assert.ok(at('if (e.key === "?" && $("settings").hidden && $("palette").hidden) { helpToggle(true); return; }') < at("  if (!idx) return;\n  if (!$(\"settings\").hidden) return;"));
+});

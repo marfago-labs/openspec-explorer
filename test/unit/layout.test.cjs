@@ -134,3 +134,13 @@ test("the logo beside the name is the app's own icon, the one in the tab and the
   assert.match(html, /<link rel="icon" href="icons\/icon\.svg"/);
   assert.doesNotMatch(css, /\.logo \{[^}]*gradient/, "no separate drawing that can drift from the icon");
 });
+
+test("after Later, the New version button sits in the top bar at every width, keeping only its icon on a phone", () => {
+  assert.match(html, /<button id="updatechip" hidden [^>]*aria-label="A new version is available"><i data-ic="refresh"><\/i><span class="lbl">New version<\/span><\/button>/);
+  assert.match(css, /#updatechip\[hidden\] \{ display: none; \}/);
+  const narrow = mediaBlocks(css, "(max-width: 640px)").join("\n");
+  assert.match(narrow, /#updatechip \.lbl \{ display: none; \}|#updatechip \.lbl[^{]*\{ display: none; \}|, #updatechip \.lbl \{ display: none; \}/);
+  for (const block of mediaBlocks(css, "(max-width: 900px)")) assert.doesNotMatch(block, /#updatechip \{[^}]*display: none/, "never hidden where the help button is");
+  assert.match(html, /<p class="help appver appupdate" id="appupdate" hidden>/);
+  assert.match(html, /id="appcheck" class="mini">Check for a new version<\/button>/);
+});

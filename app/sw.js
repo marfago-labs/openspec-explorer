@@ -26,8 +26,10 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  // ?fresh: the page's check for a new version. Offline, the cached copy would say "no new version", so it fails instead.
+  const fresh = new URL(req.url).searchParams.has("fresh");
   e.respondWith(fetch(req).then((res) => {
-    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+    if (res.ok && !fresh) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;
-  }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || Response.error())));
+  }).catch(() => (fresh ? Response.error() : caches.match(req, { ignoreSearch: true }).then((hit) => hit || Response.error()))));
 });

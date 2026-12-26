@@ -1857,11 +1857,12 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (L.isMenuKey(e, { dialog: !$("settings").hidden || !$("help").hidden || !$("palette").hidden })) { e.preventDefault(); menuPress(); return; }
+  // the help opens before a folder is, too: on a narrow screen its button is hidden, and it holds the version and any update
+  if (!$("help").hidden) { if (e.key === "Escape" || e.key === "?") helpToggle(false); return; }
+  if (e.key === "?" && $("settings").hidden && $("palette").hidden) { helpToggle(true); return; }
   if (!idx) return;
   if (!$("settings").hidden) return;
-  if (!$("help").hidden) { if (e.key === "Escape" || e.key === "?") helpToggle(false); return; }
   if (!$("palette").hidden) return;
-  if (e.key === "?") { helpToggle(true); return; }
 
   if (kb.g && Date.now() - kb.g < 1200) {           // second key of "g <key>"
     kb.g = 0;
@@ -1941,20 +1942,31 @@ $("applinks").innerHTML = L.projectLinks(typeof APP_VERSION === "string" ? APP_V
 // minutes or more. A copy run from local files is never checked. Offline, the check fails quietly.
 const BUILD = typeof APP_BUILD === "object" ? APP_BUILD : null;
 const UPDATE_EVERY = 30 * 60 * 1000, UPDATE_AFTER_AWAY = 10 * 60 * 1000;
-let updateCheckedAt = Date.now(), updateDismissed = "";
+let updateCheckedAt = Date.now(), updateDismissed = "", updateFound = null, updateCheck = "";
+// the bar, the New version button at the top and the help dialog's lines, from one view (L.updateView)
+function showUpdate() {
+  const v = L.updateView({ found: updateFound, dismissed: updateDismissed, check: updateCheck });
+  if (updateFound) { $("updatever").textContent = L.buildLabel(updateFound); $("updatebar").dataset.commit = updateFound.commit; }
+  $("updatebar").hidden = !v.bar;
+  $("updatechip").hidden = !v.chip;
+  $("appupdate").hidden = !v.line;
+  $("appupdatever").textContent = v.line;
+  $("appcheckrow").hidden = !(BUILD && BUILD.commit) || !!v.line;   // a copy from local files has nothing to compare
+  $("appcheckmsg").textContent = v.msg;
+}
+// "found", "same" or "failed"; offline, the timed checks fail quietly
 async function checkForUpdate() {
   updateCheckedAt = Date.now();
   let text;
   try {
-    const res = await fetch("js/build.js", { cache: "no-store" });
-    if (!res.ok) return;
+    const res = await fetch("js/build.js?fresh=1", { cache: "no-store" });   // ?fresh: never answered from the offline copy (sw.js)
+    if (!res.ok) return "failed";
     text = await res.text();
-  } catch { return; }
+  } catch { return "failed"; }
   const next = L.newerBuild(BUILD, text);
-  if (!next || next.commit === updateDismissed) return;
-  $("updatever").textContent = L.buildLabel(next);
-  $("updatebar").dataset.commit = next.commit;
-  $("updatebar").hidden = false;
+  if (next) updateFound = next;   // a later one replaces one put off with Later, and offers the bar again
+  showUpdate();
+  return next ? "found" : "same";
 }
 if (BUILD && BUILD.commit) {
   setInterval(() => { if (document.visibilityState === "visible") checkForUpdate(); }, UPDATE_EVERY);
@@ -1962,8 +1974,15 @@ if (BUILD && BUILD.commit) {
     if (document.visibilityState === "visible" && Date.now() - updateCheckedAt >= UPDATE_AFTER_AWAY) checkForUpdate();
   });
 }
-$("updatereload").onclick = () => location.reload();   // unsaved edits still ask first (beforeunload)
-$("updatelater").onclick = () => { updateDismissed = $("updatebar").dataset.commit; $("updatebar").hidden = true; };
+$("updatereload").onclick = $("appupdatereload").onclick = () => location.reload();   // unsaved edits still ask first (beforeunload)
+$("updatelater").onclick = () => { updateDismissed = $("updatebar").dataset.commit; showUpdate(); };
+$("updatechip").onclick = () => { updateDismissed = ""; showUpdate(); };   // the bar again, with Reload and Later
+$("appcheck").onclick = async () => {
+  updateCheck = "checking"; showUpdate();
+  const r = await checkForUpdate();
+  updateCheck = r === "found" ? "" : r; showUpdate();
+};
+showUpdate();
 
 // Offline copy and "Install app" (sw.js). Network first, so a reload always shows the newest files when online.
 if ("serviceWorker" in navigator && window.isSecureContext) {

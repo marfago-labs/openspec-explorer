@@ -23,6 +23,7 @@
   <select id="srcsel" hidden aria-label="Source"></select>
   <span id="fchip" hidden></span>
   <button id="searchbtn" title="Jump to anything (Ctrl+K)" aria-label="Search"><i data-ic="search"></i><span class="lbl">Search…</span><kbd>Ctrl K</kbd></button>
+  <button id="updatechip" hidden title="A new version is available: Reload page or Later" aria-label="A new version is available"><i data-ic="refresh"></i><span class="lbl">New version</span></button>
   <button id="theme" title="Light / dark" aria-label="Light or dark theme"></button>
   <button id="setbtn" title="Settings: how this team writes requirement IDs" aria-label="Settings"><i data-ic="settings"></i></button>
   <button id="helpbtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><i data-ic="help"></i></button>
@@ -67,6 +68,8 @@
   </div>
   <p class="help appver">OpenSpec Explorer <span id="appver"></span><span id="appkind" class="verkind" hidden></span></p>
   <p class="help appver appdetail" id="appdetail"></p>
+  <p class="help appver appupdate" id="appupdate" hidden><span id="appupdatever"></span> <button type="button" id="appupdatereload" class="mini primary">Reload page</button></p>
+  <p class="help appver appcheck" id="appcheckrow" hidden><span id="appcheckmsg" role="status"></span> <button type="button" id="appcheck" class="mini">Check for a new version</button></p>
   <p class="help appver applinks" id="applinks"></p></div></div>
 <div id="settings" hidden><div class="pbox helpbox setbox" role="dialog" aria-labelledby="set-title">
   <div class="sethead"><h2 id="set-title">Settings</h2><p class="hint">Remembered in this browser only. Nothing is written to the folder.</p></div>
@@ -132,7 +135,7 @@
 <div id="updatebar" role="status" hidden>
   <span>A new version of OpenSpec Explorer is available: <b id="updatever"></b></span>
   <button id="updatereload" class="primary">Reload page</button>
-  <button id="updatelater" title="Hide this until the next new version">Later</button>
+  <button id="updatelater" title="Hide this: the New version button at the top and the help dialog still offer it">Later</button>
 </div>
 <script src="js/version.js"></script>
 <script src="js/build.js"></script>

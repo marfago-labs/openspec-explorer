@@ -14,8 +14,8 @@ When("the server now has the build {string}, {int} commits after the tag {string
   await this.page.evaluate(() => navigator.serviceWorker.ready);   // it has cached its files, build.js among them
   this.buildServed = 0;
   await this.page.unroute("**/js/build.js");
-  await this.context.unroute("**/js/build.js");
-  await this.context.route("**/js/build.js", (r) => { this.buildServed++; r.fulfill({ status: 200, contentType: "text/javascript", body }); });
+  await this.context.unroute("**/js/build.js*");
+  await this.context.route("**/js/build.js*", (r) => { this.buildServed++; r.fulfill({ status: 200, contentType: "text/javascript", body }); });
 });
 
 async function pass(page, minutes) {
@@ -47,4 +47,68 @@ Then("the page offers no new version", async function () {
 });
 Then("the page has not asked the server for its build again", async function () {
   assert.equal(this.buildServed, 0);
+});
+
+// ----- after Later: the New version button at the top, and the help dialog
+const chip = (w) => w.page.locator("#updatechip");
+Then("there is no New version button", async function () {
+  await this.page.waitForTimeout(150);
+  assert.equal(await chip(this).isVisible(), false);
+});
+Then("there is a New version button", async function () {
+  await this.eventually(async () => assert.equal(await chip(this).isVisible(), true));
+  assert.equal(await chip(this).getAttribute("aria-label"), "A new version is available");
+});
+When("I click the New version button", async function () { await chip(this).click(); });
+Then("there is a New version button inside the top bar, with its icon only", async function () {
+  await this.eventually(async () => assert.equal(await chip(this).isVisible(), true));
+  assert.equal(await chip(this).locator(".lbl").isVisible(), false);
+  await inBar(this);
+});
+Then("there is a New version button inside the top bar, with its label", async function () {
+  await this.eventually(async () => assert.equal(await chip(this).isVisible(), true));
+  assert.equal((await chip(this).locator(".lbl").innerText()).trim(), "New version");
+  await inBar(this);
+});
+async function inBar(w) {
+  const r = await w.page.evaluate(() => {
+    const h = document.querySelector("header").getBoundingClientRect(), c = document.querySelector("#updatechip").getBoundingClientRect();
+    return { hl: h.left, hr: h.right, ht: h.top, hb: h.bottom, l: c.left, r: c.right, t: c.top, b: c.bottom, w: window.innerWidth };
+  });
+  assert.ok(r.l >= r.hl && r.r <= Math.min(r.hr, r.w) + 0.5 && r.t >= r.ht && r.b <= r.hb + 0.5, `the button stays in the top bar: ${JSON.stringify(r)}`);
+}
+When("I open the help with the ? key", async function () {
+  await this.page.keyboard.press("?");
+  await this.page.waitForSelector("#help:not([hidden])");
+});
+Then("the help offers {string}", async function (t) {
+  await this.eventually(async () => assert.equal((await this.page.locator("#appupdatever").textContent()).trim(), V(t)));
+  if (await this.page.locator("#help:not([hidden])").count()) assert.equal(await this.page.locator("#appupdatereload").isVisible(), true);
+});
+Then("the help offers no new version", async function () {
+  await this.page.waitForTimeout(150);
+  assert.equal(await this.page.locator("#appupdate").evaluate((e) => e.hidden), true);
+});
+Then("the help has no Check for a new version button", async function () {
+  assert.equal(await this.page.locator("#appcheck").isVisible(), false);
+});
+When("I press Reload page in the help", async function () { await this.page.click("#appupdatereload"); });
+When("I press Check for a new version", async function () { await this.page.click("#appcheck"); });
+Then("the help check says {string}", async function (t) {
+  await this.eventually(async () => assert.equal((await this.page.locator("#appcheckmsg").textContent()).trim(), t));
+});
+When("the server stops answering for its build", async function () {
+  await this.page.evaluate(() => navigator.serviceWorker.ready);
+  await this.page.unroute("**/js/build.js");
+  await this.context.unroute("**/js/build.js*");
+  await this.context.route("**/js/build.js*", (r) => r.abort());
+});
+Then("the help's Reload page button is inside the dialog", async function () {
+  const b = this.page.locator("#appupdatereload");
+  await b.scrollIntoViewIfNeeded();
+  const r = await this.page.evaluate(() => {
+    const d = document.querySelector("#help .helpbox").getBoundingClientRect(), c = document.querySelector("#appupdatereload").getBoundingClientRect();
+    return { dl: d.left, dr: d.right, l: c.left, r: c.right, w: window.innerWidth };
+  });
+  assert.ok(r.l >= r.dl && r.r <= r.dr + 0.5 && r.r <= r.w, JSON.stringify(r));
 });
