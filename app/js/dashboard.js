@@ -32,8 +32,16 @@
     // SC-11 only after a code scan, only for main specs: drafts in open changes may not have tests yet
     if (cfg.scan && cfg.scan.byId) {
       checks.push({ id: "no-test", level: "info", title: "Requirements with an ID that no test mentions",
-        help: `From the last code scan. A mention is not proof that a scenario is covered; drafts in open changes are not checked. ${scanApi().testRule()}`,
+        help: `From the last code scan. A mention is not proof that a scenario is covered; drafts in open changes are not checked. ${scanApi().testRule(cfg.scanRules)}`,
         items: testStats(idx, cfg.scan).untested.map((r) => req(r)) });
+    }
+    // only for a team that keeps ADRs (the ADR pattern is on and the ADR folder exists): records cited but not written
+    if (cfg.adr) {
+      checks.push({ id: "adr-missing", level: "info", title: "Decision records cited but not written",
+        help: `ADRs the openspec folder cites that have no file in ${cfg.adr.dir}/. An active change may plan one it has not written yet. ADRs are not part of OpenSpec.`,
+        items: cfg.adr.missing.map((m) => ({ label: m.label, url: `/adr?n=${encodeURIComponent(m.label)}`,
+          where: m.changes.length ? `cited by ${m.changes.join(", ")}` : "cited",
+          note: `${m.files.length} file${m.files.length === 1 ? "" : "s"}` })) });
     }
     const ready = [...idx.changes.values()].filter((c) => !c.archived && c.tasks.total && c.tasks.done === c.tasks.total && !c.later.length && !c.specs.some((s) => s.state === "planned")); // same rule as the change stage
     checks.push({ id: "archive-ready", level: "info", title: "Changes with every task done but not archived",
@@ -53,6 +61,21 @@
     const scanned = !!(scan && scan.byId);
     return { scanned, withId: withId.length, noId: cur.length - withId.length,
       tested: scanned ? withId.filter(has).length : 0, untested: scanned ? withId.filter((r) => !has(r)) : [] };
+  }
+
+  // Per capability, after a code scan: the main-spec requirements a test mentions, those none mentions, and those with no
+  // ID, which a scan cannot look for. null before a scan. Same rule as testStats, so the parts add up to its tile
+  function capTests(idx, scan) {
+    if (!(scan && scan.byId)) return null;
+    const has = (r) => r.ids.some((id) => (scan.byId.get(id) || []).some((m) => m.kind === "test"));
+    const out = new Map();
+    for (const c of idx.caps.values()) out.set(c.name, { tested: 0, untested: 0, noId: 0 });
+    for (const r of idx.reqs) {
+      if (r.scope !== "current" || r.kind === "REMOVED" || !out.has(r.cap)) continue;
+      const t = out.get(r.cap);
+      if (!r.ids.length) t.noId++; else if (has(r)) t.tested++; else t.untested++;
+    }
+    return out;
   }
 
   function stats(idx) {
@@ -83,6 +106,15 @@
     return tile("With a test", `${t.tested} of ${t.withId}`, n ? `<a data-openchk="no-test">${n} with no test</a>` : "every one with an ID");
   }
 
+  // The tile for a team that keeps ADRs: the records in the ADR folder, how many the openspec folder cites, and whether
+  // each cited one is written; a link to the Spec health entry when some are not. Nothing when ADR records are off
+  function adrTile(adr, tile) {
+    if (!adr) return "";
+    const n = adr.missing.length;
+    if (!adr.cited) return tile("Decision records", adr.records, "none cited");
+    return tile("Decision records", adr.records, `${adr.cited} cited · ${n ? `<a data-openchk="adr-missing">${n} not written</a>` : "all written"}`);
+  }
+
   function build(idx, h) {
     const { esc, enc } = h;
     const s = stats(idx), checks = findings(idx, h.cfg);
@@ -91,26 +123,38 @@
     const tile = (label, value, sub) => `<div class="tile"><div class="tl">${esc(label)}</div><div class="tv">${esc(value)}</div>${sub ? `<div class="ts">${sub}</div>` : ""}</div>`;
     const table = (head, rows) => `<details class="tview"><summary>Table view</summary><table class="rtable"><thead><tr>${head.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></details>`;
 
-    // A: requirements per capability (ranked horizontal bars, one hue)
+    // A: requirements per capability (ranked horizontal bars, one hue); after a code scan each bar splits into the ones a
+    // test mentions (green), the ones none mentions (amber) and the ones with no ID to look for (grey), as the dots do
     const maxN = Math.max(1, ...s.perCap.map((c) => c.n));
-    const capBars = s.perCap.map((c) => `<div class="hrow" data-go="${esc("/f/" + enc(c.path))}">
+    const ct = capTests(idx, h.cfg && h.cfg.scan);
+    const TPARTS = [["tested", "t-ok", "a test mentions it", "a test mentions them"], ["untested", "t-none", "no test mentions it", "no test mentions them"], ["noId", "t-noid", "no ID to look for", "no ID to look for"]];
+    const capBars = s.perCap.map((c) => {
+      const t = ct && ct.get(c.name);
+      const bar = !t || !c.n ? `<i class="hbar" style="width:${(c.n / maxN) * 100}%" ${tip(c.n + " requirements", `${c.name} · ${c.s} scenarios`)}></i>`
+        : TPARTS.filter(([k]) => t[k]).map(([k, cls, one, many]) => `<i class="seg ${cls}" style="flex:${t[k]}" ${tip(`${t[k]} of ${c.n} requirements`, `${c.name}: ${t[k] === 1 ? one : many}`)}>${t[k] / c.n >= 0.12 ? t[k] : ""}</i>`).join("");
+      return `<div class="hrow" data-go="${esc("/f/" + enc(c.path))}">
       <span class="hl">${esc(c.name)}</span>
-      <span class="htrack"><i class="hbar" style="width:${(c.n / maxN) * 100}%" ${tip(c.n + " requirements", `${c.name} · ${c.s} scenarios`)}></i></span>
-      <span class="hv">${c.n}</span></div>`).join("");
+      <span class="htrack${t && c.n ? " stack" : ""}" style="${t && c.n ? `width:${(c.n / maxN) * 100}%` : ""}">${bar}</span>
+      <span class="hv">${c.n}</span></div>`;
+    }).join("");
+    const capLegend = ct ? `<div class="legend"><span><i class="sw t-ok"></i>a test mentions it</span><span><i class="sw t-none"></i>no test</span>${[...ct.values()].some((t) => t.noId) ? `<span><i class="sw t-noid"></i>no ID</span>` : ""}</div>` : "";
+    const capTable = ct
+      ? table(["Capability", "Requirements", "Scenarios", "With a test", "No test", "No ID"], s.perCap.map((c) => { const t = ct.get(c.name); return [c.name, c.n, c.s, t.tested, t.untested, t.noId]; }))
+      : table(["Capability", "Requirements", "Scenarios"], s.perCap.map((c) => [c.name, c.n, c.s]));
 
     // B: scenarios per requirement (columns)
     const maxD = Math.max(1, ...s.dist);
     const labels = ["0", "1", "2", "3", "4+"];
     const cols = s.dist.map((n, i) => `<div class="col"><span class="cv">${n}</span>
-      <i class="cbar ${i === 0 && n ? "zero" : ""}" style="height:${Math.max(n ? 4 : 0, (n / maxD) * 110)}px" ${tip(n + " requirements", labels[i] + " scenarios each")}></i>
+      <i class="cbar ${i === 0 && n ? "zero" : ""}" style="height:${Math.max(n ? 4 : 0, (n / maxD) * 110)}px" ${tip(n + " requirements", i === 0 && n ? "no scenario yet: each needs one" : labels[i] + " scenarios each")}></i>
       <span class="cl">${labels[i]}</span></div>`).join("");
 
     // C: what each change did (stacked horizontal bar)
     const maxT = Math.max(1, ...s.timeline.map((c) => c.ADDED + c.MODIFIED + c.REMOVED));
-    const KINDS = [["ADDED", "k1"], ["MODIFIED", "k2"], ["REMOVED", "k3"]];
+    const KINDS = [["ADDED", "k-added"], ["MODIFIED", "k-modified"], ["REMOVED", "k-removed"]];   // colours as the badges (style.css)
     const tl = s.timeline.map((c) => {
       const tot = c.ADDED + c.MODIFIED + c.REMOVED;
-      return `<div class="hrow wide" data-go="/c/${enc(c.name)}"><span class="hl" title="${esc(c.name)}">${esc(c.name)}${c.archived ? "" : ' <em class="live">active</em>'}</span>
+      return `<div class="hrow wide" data-go="/c/${enc(c.name)}"><span class="hl" title="${esc(c.name)}">${esc(c.name)}${h.star ? h.star(c.name) : ""}${c.archived ? "" : ' <em class="live">active</em>'}</span>
         <span class="htrack stack" style="width:${(tot / maxT) * 100}%">${KINDS.filter(([k]) => c[k]).map(([k, cls]) =>
           `<i class="seg ${cls}" style="flex:${c[k]}" ${tip(c[k] + " " + k.toLowerCase(), c.name)}>${c[k] / tot >= 0.12 ? c[k] : ""}</i>`).join("")}</span>
         <span class="hv">${tot}</span></div>`;
@@ -133,10 +177,11 @@
       ${tile("Active changes", s.active.length, `${s.tasks[0]} of ${s.tasks[1]} tasks done`)}
       ${tile("Health findings", issues, issues ? "critical and warning checks" : "all checks pass")}
       ${testTile(idx, h.cfg && h.cfg.scan, tile)}
+      ${adrTile(h.cfg && h.cfg.adr, tile)}
     </div>
     <div class="dgrid">
-      <section class="dcard"><h2>Requirements per capability</h2>${capBars}
-        ${table(["Capability", "Requirements", "Scenarios"], s.perCap.map((c) => [c.name, c.n, c.s]))}</section>
+      <section class="dcard"><h2>Requirements per capability</h2>${capLegend}${capBars}
+        ${capTable}</section>
       <section class="dcard"><h2>Scenarios per requirement</h2>
         <div class="cols">${cols}</div><p class="meta axis">Number of scenarios in a requirement</p>
         ${table(["Scenarios", "Requirements"], s.dist.map((n, i) => [labels[i], n]))}</section>
@@ -148,6 +193,6 @@
     <section class="dcard"><h2>Spec health</h2>${health}</section>`;
   }
 
-  const api = { findings, stats, testStats, testTile, build };
+  const api = { findings, stats, testStats, testTile, capTests, adrTile, build };
   if (typeof module !== "undefined") module.exports = api; else root.Dashboard = api;
 })(typeof window !== "undefined" ? window : globalThis);

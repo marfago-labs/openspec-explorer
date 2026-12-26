@@ -4,7 +4,8 @@
   --line: #d8dee4; --ink: #1f2328; --ink-2: #656d76;
   --accent: #0969da; --accent-soft: #ddf4ff; --accent-ink: #0550ae;
   --warn-bg: #fff8c5; --shadow: 0 1px 2px rgba(31,35,40,.06), 0 4px 14px rgba(31,35,40,.05);
-  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+  --series-1: var(--accent); --series-3: #00b894;   /* charts count in the accent blue: one blue for links and amounts */
+  --k-ink: #ffffff;   /* the numbers on the added, modified and removed bars of a chart */
   --grid: #e7e7e7; --axis: #c2c2c2; --good: #0aac23; --warn: #fbb315; --crit: #dc3c3d;
   --given: #0969da; --when: #9a6700; --then: #1a7f37;
   --ok-bg: #dafbe1; --ok-ink: #1a7f37; --bad-bg: #ffebe9; --bad-ink: #cf222e; --mod-ink: #9a6700;
@@ -15,7 +16,8 @@
   --line: #3a3a3a; --ink: #efefef; --ink-2: #9c9c9c;
   --accent: #58a6ff; --accent-soft: #14273d; --accent-ink: #79c0ff;
   --warn-bg: #3b2f00; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
-  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+  --series-1: var(--accent); --series-3: #00a888;
+  --k-ink: #0d1117;
   --grid: #303030; --axis: #474747;
   --given: #58a6ff; --when: #d29922; --then: #56d364;
   --ok-bg: #12261a; --ok-ink: #56d364; --bad-bg: #3d1618; --bad-ink: #ff7b72; --mod-ink: #d29922;
@@ -43,7 +45,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 /* ---------- header ---------- */
 header { display: flex; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--bg-2); }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -.01em; margin-right: 6px; }
-.logo { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg, var(--series-1), var(--series-3)); display: inline-block; }
+.logo { width: 22px; height: 22px; display: block; flex: none; }   /* the app's own icon, as in the tab and on the home screen */
 #status { color: var(--ink-2); font-size: 13px; flex: 1; }
 #searchbtn { display: flex; gap: 8px; align-items: center; color: var(--ink-2); min-width: 220px; justify-content: space-between; }
 #theme { width: 34px; padding: 4px 0; justify-content: center; }
@@ -135,7 +137,7 @@ h3 .caplink { color: var(--accent); cursor: pointer; text-decoration: none; } h3
 .req header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding: 0; border: 0; background: none; }
 .req header h3 { margin: 0; font-size: 17px; flex: 1 1 240px; }
 .req .tools { display: flex; gap: 6px; margin-left: auto; opacity: 0; transition: opacity .15s; }
-.req:hover .tools, .req:focus-within .tools { opacity: 1; }
+.req:hover .tools, .req:has(:focus-visible) .tools { opacity: 1; }   /* keyboard focus shows them; a click on the chip or a button does not keep them */
 .stmt p { margin: 6px 0; }
 .touched, .refby { margin: 6px 0; font-size: 13px; color: var(--ink-2); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .badge { font-size: 12px; background: var(--warn-bg); border-radius: 10px; padding: 1px 9px; }
@@ -185,14 +187,19 @@ ul.tasks.marked li.task:has(input:checked) { border-left-color: var(--ok-ink); }
 .stack { gap: 2px; } .htrack.stack { height: 22px; }
 .seg { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-style: normal; min-width: 4px; }
 .seg:last-child { border-radius: 0 4px 4px 0; }
-.k1 { background: var(--series-1); } .k2 { background: var(--series-2); } .k3 { background: var(--series-3); color: #0b0b0b; }
+/* what a change did to requirements: the same green, amber and red as the ADDED, MODIFIED and REMOVED badges */
+.k-added { background: var(--ok-ink); } .k-modified { background: var(--mod-ink); } .k-removed { background: var(--bad-ink); }
+.seg.k-added, .seg.k-modified, .seg.k-removed { color: var(--k-ink); }
+/* tests per capability, after a scan: the colours of the dots beside a requirement */
+.t-ok { background: var(--ok-ink); } .t-none { background: var(--mod-ink); } .t-noid { background: var(--ink-2); }
+.seg.t-ok, .seg.t-none, .seg.t-noid { color: var(--k-ink); }
 .legend { display: flex; gap: 16px; font-size: 13px; color: var(--ink-2); margin-bottom: 8px; }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
 .live { font-style: normal; font-size: 11px; background: var(--warn-bg); border-radius: 8px; padding: 0 6px; color: var(--ink-2); }
 .cols { display: flex; gap: 22px; align-items: flex-end; height: 150px; border-bottom: 1px solid var(--axis); padding: 0 10px; }
 .col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: 46px; position: relative; }
 .cbar { display: block; width: 24px; background: var(--series-1); border-radius: 4px 4px 0 0; }
-.cbar.zero { background: var(--crit); }
+.cbar.zero { background: var(--mod-ink); } .col:has(.cbar.zero) .cv { color: var(--mod-ink); font-weight: 600; }   /* requirements with no scenario: amber, as "no test" */
 .cv { font-size: 12px; margin-bottom: 3px; } .cl { position: absolute; bottom: -20px; font-size: 12px; color: var(--ink-2); }
 .axis { text-align: center; margin: 26px 0 4px; }
 .tview { margin-top: 10px; font-size: 13px; } .tview summary { cursor: pointer; color: var(--ink-2); }
@@ -391,10 +398,28 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 #settings .setfoot .err:empty { display: none; }
 #settings .setfoot .err { margin: 0 0 8px; }
 #settings .row { display: flex; gap: 8px; } #settings .grow { flex: 1; }
+/* SC-23 the scan's additions, on the Code tab */
+#settings .scanset { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+#settings .scanset > label { margin-top: 10px; }
+#settings .scanset textarea { margin-bottom: 2px; }
+#settings .scanbuiltin { margin: 0 0 4px; font-size: 13px; }
+#settings .scanbuiltin summary { cursor: pointer; color: var(--accent-ink); }
+#settings .scanbuiltin p { margin: 6px 0 0; overflow-wrap: anywhere; }
 
 /* ---------- responsive: tablet and phone ---------- */
-#menu, #scrim { display: none; }
-#menu { width: 36px; padding: 4px 0; justify-content: center; }
+#scrim { display: none; }
+#menu { display: inline-flex; width: 36px; padding: 4px 0; justify-content: center; }
+/* the rail: the menu narrowed to its icons and counts (wide screens only; a narrow screen slides the full menu in) */
+@media (min-width: 901px) {
+  body.navrail #tree { width: 62px; padding: 10px 5px; overflow-x: hidden; }
+  body.navrail #tree .tfilter, body.navrail #tree .lab, body.navrail #tree .chev, body.navrail #tree .hint, body.navrail #tree details > :not(summary) { display: none !important; }
+  body.navrail #tree a, body.navrail #tree summary { position: relative; justify-content: center; height: 36px; padding: 0; margin: 0; overflow: visible; text-transform: none; letter-spacing: 0; }
+  body.navrail #tree .ic { width: 18px; height: 18px; }
+  body.navrail #tree .n { position: absolute; top: 3px; left: calc(50% + 5px); margin: 0; min-width: 15px; padding: 0 4px; border-radius: 8px; background: var(--hover); color: var(--ink-2); font-size: 9.5px; font-weight: 600; line-height: 15px; text-align: center; letter-spacing: 0; box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
+  body.navrail #tree summary .ic { color: var(--ink-2); }
+  body.navrail #tree details:has(a.active) > summary { background: var(--accent-soft); color: var(--accent-ink); }
+  body.navrail #tree details:has(a.active) > summary .ic { color: var(--accent-ink); }
+}
 .cards { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
 .dgrid { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
 #status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -456,6 +481,8 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 
 /* touch screens have no hover: keep the card buttons visible */
 @media (hover: none) { .req .tools { opacity: 1; } }
+/* on a narrow card the tools wrap onto a line of their own; hidden until hover they would leave it empty, so show them */
+@media (max-width: 900px) { .req .tools { opacity: 1; } }
 @media (max-width: 640px) { #toolbar { position: static; } .req .tools { opacity: 1; flex-wrap: wrap; } }
 @media (max-width: 640px) { .cmptab th, .cmptab td { padding: 6px 5px; font-size: 13px; } .cmptab tbody th { white-space: normal; } }
 
@@ -674,6 +701,8 @@ span.tchip { cursor: default; }
 .tdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .tdot.ok { background: var(--ok-ink); }
 .tdot.none { background: var(--mod-ink); }
+.toc a.st-added { border-left-color: var(--ok-ink); } .toc a.st-modified { border-left-color: var(--mod-ink); } .toc a.st-removed { border-left-color: var(--bad-ink); } .toc a.st-renamed { border-left-color: var(--accent); }
+.toc a[class*="st-"] { border-left-width: 3px; padding-left: 7px; }
 .tcount.none { color: var(--mod-ink); font-weight: 600; }
 .ftests .mp { font-size: 12px; overflow-wrap: anywhere; }
 .ftests tbody tr { cursor: pointer; }
@@ -682,3 +711,5 @@ span.tchip { cursor: default; }
 #updatebar { position: fixed; z-index: 35; right: 16px; bottom: 16px; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; box-shadow: var(--shadow); font-size: 14px; }
 #updatebar span { margin-right: 4px; }
 @media (max-width: 600px) { #updatebar { left: 16px; flex-wrap: wrap; } #updatebar span { flex-basis: 100%; } }
+/* the change you focus on, wherever a change is named */
+.fstar { color: var(--mod-ink); font-style: normal; font-weight: 400; margin-left: 2px; }

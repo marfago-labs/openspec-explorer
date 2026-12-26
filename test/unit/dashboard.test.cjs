@@ -155,3 +155,113 @@ test("SC-19 build: the tile sits with the others, and every health check has an 
   assert.match(html, /id="chk-no-test"/);
   assert.match(html, /id="chk-no-scenario"/);
 });
+
+// ---------- tests per capability, for the bars of "Requirements per capability" ----------
+const capIdx = () => index({
+  "specs/links/spec.md": spec("links", [req("AB-1 One"), req("AB-2 Two"), req("AB-3 Three"), req("No ID here")]),
+  "specs/accounts/spec.md": spec("accounts", [req("AC-1 Sign in")]),
+  "specs/empty/spec.md": spec("empty", []),
+  "changes/c/specs/links/spec.md": "# d\n\n" + delta({ ADDED: [req("AB-7 Draft")], REMOVED: [req("AB-2 Two")] }),
+});
+
+test("capTests: per capability, the requirements a test mentions, those none mentions, and those with no ID", () => {
+  const ct = D.capTests(capIdx(), scanOf({ "AB-1": ["test"], "AB-2": ["code"], "AC-1": ["docs", "test"], "AB-7": ["test"] }));
+  assert.deepEqual(ct.get("links"), { tested: 1, untested: 2, noId: 1 }, "AB-2 is still in the main spec, so it counts; the draft AB-7 does not");
+  assert.deepEqual(ct.get("accounts"), { tested: 1, untested: 0, noId: 0 });
+  assert.deepEqual(ct.get("empty"), { tested: 0, untested: 0, noId: 0 }, "a spec with no requirement is listed with nothing");
+});
+
+test("capTests: only a test file counts, never code or docs", () => {
+  const ct = D.capTests(capIdx(), scanOf({ "AB-1": ["code", "docs"], "AC-1": ["code"] }));
+  assert.equal(ct.get("links").tested, 0);
+  assert.equal(ct.get("accounts").untested, 1);
+});
+
+test("capTests: before a scan there is nothing to split", () => {
+  for (const scan of [undefined, null, {}]) assert.equal(D.capTests(capIdx(), scan), null);
+});
+
+test("capTests adds up to the With a test tile, capability by capability", () => {
+  const idx = capIdx(), scan = scanOf({ "AB-1": ["test"], "AC-1": ["test"] });
+  const ct = D.capTests(idx, scan), t = D.testStats(idx, scan);
+  const sum = (k) => [...ct.values()].reduce((n, x) => n + x[k], 0);
+  assert.equal(sum("tested"), t.tested);
+  assert.equal(sum("untested"), t.untested.length);
+  assert.equal(sum("noId"), t.noId);
+  for (const c of D.stats(idx).perCap) { const x = ct.get(c.name); assert.equal(x.tested + x.untested + x.noId, c.n, c.name); }
+});
+
+test("build: after a scan, each capability's bar splits by tests, with a legend and three more table columns", () => {
+  const h = { esc: (s) => String(s), enc: (s) => s };
+  const idx = capIdx(), scan = scanOf({ "AB-1": ["test"] });
+  const before = D.build(idx, { ...h, cfg: {} }), after = D.build(idx, { ...h, cfg: { scan } });
+  assert.ok(!/seg t-ok/.test(before) && !/No test<\/th>/.test(before), "plain bars before a scan");
+  assert.match(after, /<i class="seg t-ok" style="flex:1"[^>]*data-tl="links: a test mentions it"/);
+  assert.match(after, /<i class="seg t-none" style="flex:2"[^>]*data-tl="links: no test mentions them"/);
+  assert.match(after, /<i class="seg t-noid" style="flex:1"[^>]*data-tl="links: no ID to look for"/);
+  assert.match(after, /<th>With a test<\/th><th>No test<\/th><th>No ID<\/th>/);
+  assert.match(after, /<td>links<\/td><td>4<\/td><td>4<\/td><td>1<\/td><td>2<\/td><td>1<\/td>/);
+  assert.match(after, /<span><i class="sw t-noid"><\/i>no ID<\/span>/, "the legend names no ID when some requirement has none");
+  const noneWithoutId = D.build(index({ "specs/a/spec.md": spec("a", [req("AC-1 X")]) }), { ...h, cfg: { scan: scanOf({}) } });
+  assert.ok(!/sw t-noid/.test(noneWithoutId), "and leaves it out when every one has an ID");
+});
+
+test("build: the star of the focus goes on its row of the change chart, and nowhere else", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 One")]),
+    "changes/c1/specs/s/spec.md": "# d\n\n" + delta({ ADDED: [req("AB-2 Two")] }), "changes/c2/specs/s/spec.md": "# d\n\n" + delta({ ADDED: [req("AB-3 Three")] }) });
+  const out = D.build(idx, { esc: (s) => String(s), enc: (s) => s, star: (n) => (n === "c1" ? "<b>STAR</b>" : ""), cfg: {} });
+  assert.equal((out.match(/<b>STAR<\/b>/g) || []).length, 1);
+  assert.match(out, /data-go="\/c\/c1"><span class="hl" title="c1">c1<b>STAR<\/b>/);
+  assert.ok(!/title="c2">c2<b>STAR/.test(out));
+  assert.doesNotThrow(() => D.build(idx, { esc: String, enc: (s) => s, cfg: {} }), "and works with no star helper");
+});
+
+test("capTests skips requirements of a capability with no main spec, and removals", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 One")]), "changes/c/specs/new/spec.md": "# d\n\n" + delta({ ADDED: [req("NW-1 New")] }) });
+  const ct = D.capTests(idx, scanOf({ "NW-1": ["test"] }));
+  assert.deepEqual([...ct.keys()], ["s"]);
+  assert.deepEqual(ct.get("s"), { tested: 0, untested: 1, noId: 0 });
+});
+
+test("findings: decision records cited but not written, only for a team that keeps ADRs, as info", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 One")]) });
+  assert.equal(find(D.findings(idx), "adr-missing"), undefined, "no entry when ADR records are off");
+  const missing = [{ n: 25, label: "ADR 0025", files: ["changes/deploy/design.md", "changes/deploy/tasks.md"], changes: ["deploy"] },
+    { n: 3, label: "ADR 0003", files: ["specs/s/spec.md"], changes: [] }];
+  const c = find(D.findings(idx, { adr: { dir: "docs/adr", missing } }), "adr-missing");
+  assert.equal(c.level, "info");
+  assert.equal(c.title, "Decision records cited but not written");
+  assert.match(c.help, /no file in docs\/adr\//);
+  assert.deepEqual(c.items, [
+    { label: "ADR 0025", url: "/adr?n=ADR%200025", where: "cited by deploy", note: "2 files" },
+    { label: "ADR 0003", url: "/adr?n=ADR%200003", where: "cited", note: "1 file" },
+  ]);
+  assert.deepEqual(find(D.findings(idx, { adr: { dir: "docs/adr", missing: [] } }), "adr-missing").items, [], "every record written: an empty entry");
+});
+
+test("build: records cited but not written never count as health findings", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 One")]) });
+  const h = { esc: String, enc: (s) => s };
+  const tileOf = (out) => /<div class="tl">Health findings<\/div><div class="tv">(\d+)<\/div>/.exec(out)[1];
+  const missing = [{ n: 25, label: "ADR 0025", files: ["a.md"], changes: [] }];
+  assert.equal(tileOf(D.build(idx, { ...h, cfg: { adr: { dir: "docs/adr", missing } } })), tileOf(D.build(idx, { ...h, cfg: {} })));
+  assert.match(D.build(idx, { ...h, cfg: { adr: { dir: "docs/adr", missing } } }), /id="chk-adr-missing"/);
+});
+
+test("adrTile: the records in the folder, how many are cited, and whether each cited one is written", () => {
+  const t = (label, value, sub) => `[${label}|${value}|${sub}]`;
+  assert.equal(D.adrTile(undefined, t), "", "no tile when ADR records are off");
+  assert.equal(D.adrTile({ records: 25, cited: 18, missing: [] }, t), "[Decision records|25|18 cited · all written]");
+  assert.equal(D.adrTile({ records: 24, cited: 18, missing: [{ label: "ADR 0025" }] }, t), '[Decision records|24|18 cited · <a data-openchk="adr-missing">1 not written</a>]');
+  assert.equal(D.adrTile({ records: 3, cited: 0, missing: [] }, t), "[Decision records|3|none cited]");
+  assert.equal(D.adrTile({ records: 0, cited: 2, missing: [{}, {}] }, t), '[Decision records|0|2 cited · <a data-openchk="adr-missing">2 not written</a>]', "an empty folder");
+});
+
+test("build: the Decision records tile shows only for a team that keeps ADRs, beside the others", () => {
+  const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 One")]) });
+  const h = { esc: String, enc: (s) => s };
+  assert.ok(!/Decision records<\/div>/.test(D.build(idx, { ...h, cfg: {} })));
+  const out = D.build(idx, { ...h, cfg: { adr: { dir: "docs/adr", records: 25, cited: 18, missing: [] } } });
+  assert.match(out, /<div class="tl">Decision records<\/div><div class="tv">25<\/div><div class="ts">18 cited · all written<\/div>/);
+  assert.equal((out.match(/<div class="tile">/g) || []).length, 6);
+});

@@ -200,6 +200,74 @@
     return { ok: true, dir: d };
   }
   function adrNumber(ref) { const m = /^ADR[ -]?(\d+)$/i.exec(String(ref).trim()); return m ? Number(m[1]) : null; }
+  // What happens to a requirement, for the bar beside it in the list next to a spec. In a delta spec: what that spec does
+  // to it (added, modified, removed, renamed). In a main spec: what the active changes do to it, removed winning over
+  // modified and renamed; when none touches it, what the latest archived change that did did (the "ADDED by …" chip on
+  // the card), marked archived; and nothing when no change kept here touches it. Matched by an ID in common or, with no
+  // ID, by name. Archive folders start with their date, so the last name is the latest
+  const STATE_RANK = { removed: 3, modified: 2, renamed: 1 };
+  function reqState(reqs, r) {
+    const none = { state: "", changes: [], archived: false };
+    if (!r) return none;
+    if (r.kind) return { state: String(r.kind).toLowerCase(), changes: r.change ? [r.change] : [], archived: r.scope === "archive" };
+    if (r.scope !== "current") return none;
+    const ids = new Set(r.ids || []), name = String(r.name || "").trim().toLowerCase();
+    const hit = (x) => x.cap === r.cap && (ids.size ? (x.ids || []).some((id) => ids.has(id)) : !!name && String(x.name || "").trim().toLowerCase() === name);
+    let state = "", changes = [], last = null;
+    for (const x of reqs || []) {
+      if (!x.kind || !hit(x)) continue;
+      const k = String(x.kind).toLowerCase();
+      if (x.scope === "archive") { if (k !== "removed" && (!last || x.change > last.change)) last = x; continue; }
+      if (x.scope !== "flight" || !STATE_RANK[k]) continue;
+      if (STATE_RANK[k] > (STATE_RANK[state] || 0)) { state = k; changes = []; }
+      if (k === state && !changes.includes(x.change)) changes.push(x.change);
+    }
+    if (state) return { state, changes: changes.sort(), archived: false };
+    return last ? { state: String(last.kind).toLowerCase(), changes: [last.change], archived: true } : none;
+  }
+
+  // The tooltip of a row in that list: what its bar and its dot mean, as two lines. st: reqState's answer; inDelta: the row
+  // is in a delta spec (its change is "this change"); m: the files that mention the requirement in the last code scan, as
+  // counts { test, code, docs }, or null when there is no scan or the requirement has no ID to look for
+  const BAR = { added: ["green", "added"], modified: ["amber", "modified"], removed: ["red", "removed"], renamed: ["blue", "renamed"] };
+  function tocTip(st, inDelta, m) {
+    const b = BAR[st && st.state];
+    const bar = !b ? "Bar, grey: no change kept here adds, modifies or removes it"
+      : `Bar, ${b[0]}: ${b[1]} by ${inDelta ? "this change" : `${st.changes.join(", ")}${st.archived ? " (archived)" : ""}`}`;
+    if (!m) return bar + "\nNo dot: scan the code to see which requirements have tests";
+    const n = (c, one, many) => `${c} ${c === 1 ? one : many}`;
+    const test = Math.max(0, m.test | 0), code = Math.max(0, m.code | 0), docs = Math.max(0, m.docs | 0);
+    const others = [code ? n(code, "code file", "code files") : "", docs ? n(docs, "doc", "docs") : ""].filter(Boolean).join(" and ");
+    const dot = test
+      ? `Dot, green: ${n(test, "test file mentions", "test files mention")} it${others ? `, and ${others}` : ""}`
+      : `Dot, amber: no test file mentions it${others ? `; ${others} ${code + docs === 1 ? "does" : "do"}` : ""}`;
+    return `${bar}\n${dot} (last code scan)`;
+  }
+
+  // The change you focus on is marked with a star wherever a change is named. isFocus: whether a name is that change
+  // (no focus, or an empty name, is never it); focusText: the plain-text form for a list such as a <select>, the star first
+  const FOCUS_STAR = "★", FOCUS_TIP = "Your focus";
+  const isFocus = (focus, name) => !!focus && !!name && String(focus) === String(name);
+  const focusText = (label, focus, name) => (isFocus(focus, name) ? `${FOCUS_STAR} ${label}` : String(label));
+
+  // The widest screen on which the menu on the left is a slide-in; wider, it can narrow to a rail. style.css uses the same
+  // numbers in its @media rules (max-width: 900px and min-width: 901px), and a unit test keeps the two in step
+  const NARROW_MAX = 900, NARROW_QUERY = `(max-width: ${NARROW_MAX}px)`;
+  const isNarrow = (width) => Number(width) <= NARROW_MAX;
+
+  // The menu button at the top left. On a narrow screen it slides the full menu in and out; on a wide one it narrows the
+  // menu to a rail of icons and counts, and widens it again. What it does and what it says, for the state the page is in
+  function menuButton({ narrow = false, rail = false, open = false } = {}) {
+    if (narrow) return { action: "slide", title: open ? "Close the menu" : "Menu", label: open ? "Close the menu" : "Open the menu", expanded: !!open };
+    return { action: "rail", title: rail ? "Expand the menu — press [" : "Collapse the menu to icons — press [", label: rail ? "Expand the menu" : "Collapse the menu", expanded: !rail };
+  }
+  // [ works the menu button from the keyboard: never with Ctrl, Alt or Cmd, nor while typing in a field or a dialog is open
+  function isMenuKey(e, { typing = false, dialog = false } = {}) {
+    return !!e && e.key === "[" && !e.ctrlKey && !e.metaKey && !e.altKey && !typing && !dialog;
+  }
+  // the rail, as saved between visits: "1" means on; anything else (nothing saved, an old or broken value) means the full menu
+  const railSaved = (v) => v === "1";
+
   // The lines of the openspec files that cite ADR n (ADR 25, ADR-0025, adr 025), for an ADR with no file yet: which change
   // plans it. entries: [path, text] pairs. Active changes first, then path order, at most `most` lines each; a change's own files name it
   function adrMentions(entries, n, most = 3) {
@@ -215,6 +283,38 @@
     const rank = (x) => (x.change ? 0 : x.archived ? 2 : 1);   // active changes first, the archive last
     return out.sort((a, b) => rank(a) - rank(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
+  // ADR records are on when the ADR folder is set and one of the team's ID patterns reads "ADR 0001" as an ID (the
+  // suggested ADR pattern, or one of their own)
+  function adrOn(patterns, dir) {
+    if (!dir) return false;
+    return (patterns || []).some((p) => { try { return new RegExp(`^(?:${p})$`).test("ADR 0001"); } catch { return false; } });
+  }
+  // Every ADR the openspec files cite, in number order: how it is written (ADR 0025), the files that cite it, and the
+  // active changes among them. entries: [path, text] pairs
+  function adrCited(entries) {
+    const by = new Map(), re = /\bADR[ -]?0*(\d+)(?!\d)/gi;
+    for (const [path, text] of entries || []) {
+      for (const m of String(text || "").matchAll(re)) {
+        const n = Number(m[1]);
+        if (!by.has(n)) by.set(n, { n, label: `ADR ${String(n).padStart(4, "0")}`, files: [], changes: [] });
+        const c = by.get(n);
+        if (!c.files.includes(path)) c.files.push(path);
+        const ch = /^changes\/(?!archive\/)([^/]+)\//.exec(path);
+        if (ch && !c.changes.includes(ch[1])) c.changes.push(ch[1]);
+      }
+    }
+    return [...by.values()].sort((a, b) => a.n - b.n).map((c) => ({ ...c, files: c.files.sort(), changes: c.changes.sort() }));
+  }
+  // The numbers of the records in the ADR folder, given the names of its files: Markdown files named by a number, as
+  // isAdrFile reads them ("0023-title.md", "adr-0023.md"); a README or a template is not a record. Sorted, each once
+  function adrRecords(names) {
+    const out = new Set();
+    for (const nm of names || []) { const m = /^(?:adr[-_ ]?)?(\d+)(?:[-_ .][^/]*)?\.md$/i.exec(nm); if (m) out.add(Number(m[1])); }
+    return [...out].sort((a, b) => a - b);
+  }
+  // The cited records with no file in the ADR folder, given the names of the files there
+  const adrMissing = (cited, names) => (cited || []).filter((c) => !(names || []).some((nm) => isAdrFile(nm, c.n)));
+
   function isAdrFile(name, n) { const m = /^(?:adr[-_ ]?)?(\d+)(?:[-_ .][^/]*)?\.md$/i.exec(name); return !!m && n != null && Number(m[1]) === n; }
 
   // [text](target) in Markdown, split out of a line: plain text parts, and links of three kinds. "ref" when the text is an
@@ -234,6 +334,6 @@
     return out;
   }
 
-  const api = { REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  const api = { REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

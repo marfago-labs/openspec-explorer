@@ -245,3 +245,99 @@ Feature: Seeing which requirements have tests
     And I open the file row "docs/evil.md" of "LNK-02"
     Then the page was not taken over
     And the mentions of "LNK-02" show the text "<img src=x onerror=window.__pwned=1>"
+
+  # ---- the bar beside each requirement says what the changes do to it; the dot stays about tests
+  Scenario: In the list beside a spec, the bar shows added, modified or removed (active changes first, then the latest archived one), and the dot still shows tests
+    Given the folder "app" has the file "openspec/changes/drop-links/proposal.md" saying "## Why\nLinks change.\n"
+    And the folder "app" has the file "openspec/specs/notes/spec.md" saying "# Notes Specification\n\n## Purpose\n\nNotes.\n\n## Requirements\n\n### Requirement: NTE-01 A note is kept\nA note SHALL be kept.\n"
+    And the folder "app" has the file "openspec/changes/drop-links/specs/links/spec.md" saying "# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: LNK-09 Links have tags\nA link MAY have tags.\n\n## MODIFIED Requirements\n\n### Requirement: LNK-02 A bad address is refused\nRefused, with a reason.\n\n## REMOVED Requirements\n\n### Requirement: LNK-01 A short link is created\n**Reason**: links go.\n"
+    And I have opened the viewer
+    When I go to "/reqs"
+    And I scan the code
+    And I go to "/f/changes%2Fdrop-links%2Fspecs%2Flinks%2Fspec.md"
+    Then the side list bar of "LNK-09" is green and says "Bar, green: added by this change"
+    And the side list bar of "LNK-02" is amber and says "Bar, amber: modified by this change"
+    And the side list bar of "LNK-01" is red and says "Bar, red: removed by this change"
+    And the side list item "LNK-01" has a green dot
+    And the side list item "LNK-09" has an amber dot
+    And the side list tooltip of "LNK-01" says "Bar, red: removed by this change\nDot, green: 1 test file mentions it, and 1 code file (last code scan)"
+    And the card "LNK-01" is marked "REMOVED"
+    When I go to "/f/specs%2Flinks%2Fspec.md"
+    Then the side list bar of "LNK-01" is red and says "Bar, red: removed by drop-links"
+    And the side list bar of "LNK-02" is amber and says "Bar, amber: modified by drop-links"
+    And the side list bar of "LNK-03" is amber and says "Bar, amber: modified by add-analytics, expiring-links"
+    And the side list bar of "LNK-04" is green and says "Bar, green: added by 2026-12-03-add-links (archived)"
+    And the side list item "LNK-01" has a green dot
+    And the side list item "LNK-04" has an amber dot
+    When I go to "/f/specs%2Fnotes%2Fspec.md"
+    Then the side list bar of "NTE-01" is grey
+    And the side list tooltip of "NTE-01" says "Bar, grey: no change kept here adds, modifies or removes it\nDot, amber: no test file mentions it (last code scan)"
+
+  # ---- the tooltip of a row in the list beside a spec spells out its bar and its dot
+  Scenario: Before a code scan, a row's tooltip says what its bar means and that a scan shows the tests
+    Given I have opened the viewer
+    When I go to "/f/specs%2Flinks%2Fspec.md"
+    Then the side list tooltip of "LNK-04" says "Bar, green: added by 2026-12-03-add-links (archived)\nNo dot: scan the code to see which requirements have tests"
+    And the side list item "LNK-04" has no dot
+
+  Scenario: After a code scan, a row's tooltip counts the test files that mention it, and the other files
+    Given the folder "app" has the file "tests/test_more.py" saying "def test_again():\n    \"\"\"LNK-01 again\"\"\"\n"
+    And I have opened the viewer
+    When I go to "/reqs"
+    And I scan the code
+    And I go to "/f/specs%2Flinks%2Fspec.md"
+    Then the side list tooltip of "LNK-01" says "Bar, green: added by 2026-12-03-add-links (archived)\nDot, green: 2 test files mention it, and 1 code file (last code scan)"
+    And the side list tooltip of "LNK-02" says "Bar, green: added by 2026-12-03-add-links (archived)\nDot, amber: no test file mentions it; 1 code file does (last code scan)"
+    And the side list tooltip of "LNK-03" says "Bar, amber: modified by add-analytics, expiring-links\nDot, amber: no test file mentions it; 1 doc does (last code scan)"
+    And the side list tooltip of "LNK-05" says "Bar, green: added by 2026-12-03-add-links (archived)\nDot, amber: no test file mentions it (last code scan)"
+
+  Scenario: In a delta spec, a row's tooltip names this change and still counts the tests
+    Given I have opened the viewer
+    When I go to "/reqs"
+    And I scan the code
+    And I go to "/f/changes%2Fexpiring-links%2Fspecs%2Flinks%2Fspec.md"
+    Then the side list tooltip of "LNK-06" says "Bar, green: added by this change\nDot, amber: no test file mentions it (last code scan)"
+    And the side list tooltip of "LNK-03" says "Bar, amber: modified by this change\nDot, amber: no test file mentions it; 1 doc does (last code scan)"
+
+  Scenario Outline: The list beside a spec, with its bars and dots, shows only where a spec page has room for it
+    Given I have opened the viewer
+    And the window is <width> pixels wide
+    When I go to "/f/specs%2Flinks%2Fspec.md"
+    Then the list beside the spec is <state>
+
+    Examples:
+      | width | state  |
+      | 390   | hidden |
+      | 900   | hidden |
+      | 1100  | hidden |
+      | 1101  | shown  |
+      | 1440  | shown  |
+
+  # ---- tests per capability on the Dashboard
+  Scenario: Before a code scan, the bars of Requirements per capability are one blue, and the table has no test columns
+    Given I have opened the viewer
+    When I go to "/dashboard"
+    Then the bar of "links" on the Dashboard is not split
+    And the Requirements per capability table has the columns "Capability, Requirements, Scenarios"
+
+  Scenario: After a code scan, each capability's bar splits into tested, untested and no ID, in the colours of the dots
+    Given I have opened the viewer
+    When I go to "/reqs"
+    And I scan the code
+    And I go to "/dashboard"
+    Then the bar of "links" on the Dashboard has 1 tested and 4 untested
+    And the tested part of "links" explains "1 of 5 requirements" and "links: a test mentions it"
+    And the untested part of "links" explains "4 of 5 requirements" and "links: no test mentions them"
+    And the tested part is the colour of a green dot and the untested part the colour of an amber dot
+    And the Dashboard legend for tests reads "a test mentions it, no test"
+    And the Requirements per capability table has the columns "Capability, Requirements, Scenarios, With a test, No test, No ID"
+    And the Requirements per capability table says "links, 5, 9, 1, 4, 0"
+
+  Scenario: A capability whose requirements have no ID shows them in grey, and the legend names it
+    Given the folder "app" has the file "openspec/specs/notes/spec.md" saying "# Notes Specification\n\n## Purpose\n\nNotes.\n\n## Requirements\n\n### Requirement: A note is kept\nA note SHALL be kept.\n\n#### Scenario: Kept\n- **GIVEN** a note\n- **WHEN** it is saved\n- **THEN** it is kept\n"
+    And I have opened the viewer
+    When I go to "/reqs"
+    And I scan the code
+    And I go to "/dashboard"
+    Then the bar of "notes" on the Dashboard has 1 with no ID
+    And the Dashboard legend for tests reads "a test mentions it, no test, no ID"

@@ -1,0 +1,136 @@
+// The layout at each screen width: the menu on the left is a slide-in up to one width and can be a rail of icons above
+// it. logic.js holds that width; style.css and app.js must use the same one, or the button and the page would disagree.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const L = require("../../app/js/logic.js");
+
+const app = path.join(__dirname, "..", "..", "app");
+const read = (f) => fs.readFileSync(path.join(app, f), "utf8").replace(/\r\n/g, "\n");
+const css = read("style.css"), js = read("js/app.js"), html = read("index.html");
+
+// the bodies of every @media block whose condition is exactly `cond`, braces matched
+function mediaBlocks(text, cond) {
+  const out = [], head = `@media ${cond} {`;
+  for (let i = text.indexOf(head); i >= 0; i = text.indexOf(head, i + 1)) {
+    let depth = 0, j = i + head.length - 1;
+    for (; j < text.length; j++) { if (text[j] === "{") depth++; else if (text[j] === "}" && --depth === 0) break; }
+    out.push(text.slice(i + head.length, j));
+  }
+  return out;
+}
+const outsideMedia = (text) => text.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+
+test("the narrow-screen width is 900px, as a media query and a test on a width", () => {
+  assert.equal(L.NARROW_MAX, 900);
+  assert.equal(L.NARROW_QUERY, "(max-width: 900px)");
+  for (const w of [320, 390, 768, 899, 900, "900"]) assert.equal(L.isNarrow(w), true, String(w));
+  for (const w of [901, 1024, 1280, 1920]) assert.equal(L.isNarrow(w), false, String(w));
+});
+
+test("style.css makes the menu a slide-in at exactly the narrow width", () => {
+  const narrow = mediaBlocks(css, L.NARROW_QUERY).join("\n");
+  assert.match(narrow, /#tree \{[^}]*position: absolute/, "the menu leaves the page flow");
+  assert.match(narrow, /body\.navopen #tree \{[^}]*transform: none/, "and slides in when opened");
+  assert.match(narrow, /body\.navopen #scrim \{[^}]*display: block/, "with a scrim behind it");
+});
+
+test("style.css keeps the rail to wider screens only, starting one pixel above the narrow width", () => {
+  const wide = mediaBlocks(css, `(min-width: ${L.NARROW_MAX + 1}px)`).join("\n");
+  assert.match(wide, /body\.navrail #tree \{[^}]*width: \d+px/, "the rail is in the wide-screen block");
+  assert.ok(!/navrail/.test(outsideMedia(css)), "no rail rule applies at every width");
+  assert.ok(!mediaBlocks(css, L.NARROW_QUERY).some((b) => /navrail/.test(b)), "the narrow block never styles the rail");
+  const w = Number(/body\.navrail #tree \{[^}]*width: (\d+)px/.exec(wide)[1]);
+  assert.ok(w >= 48 && w <= 80, `the rail is ${w}px wide: room for an icon and its badge, no more`);
+});
+
+test("style.css shows the menu button at every width", () => {
+  assert.match(outsideMedia(css), /#menu \{[^}]*display: inline-flex/);
+  assert.ok(!/#menu[^{]*\{[^}]*display: none/.test(css), "nothing hides it");
+});
+
+test("style.css hides the list beside a spec on screens narrower than a spec page needs", () => {
+  assert.match(mediaBlocks(css, "(max-width: 1100px)").join("\n"), /\.toc \{[^}]*display: none/);
+});
+
+test("app.js asks the browser with the shared narrow width, never one of its own", () => {
+  assert.match(js, /matchMedia\(L\.NARROW_QUERY\)/);
+  assert.ok(!/matchMedia\(["'`]\(max-width/.test(js), "no hard-coded media query");
+});
+
+test("index.html has the menu button for assistive technology, and the help lists [", () => {
+  assert.match(html, /<button id="menu"[^>]*aria-expanded="false"/);
+  assert.match(html, /<kbd>\[<\/kbd> collapse the menu on the left to icons and counts, or expand it/);
+});
+
+test("style.css shows a card's tools at the narrow width, where they wrap onto a line of their own", () => {
+  assert.match(outsideMedia(css), /\.req \.tools \{[^}]*opacity: 0/, "hidden until hover on a wide screen");
+  assert.ok(mediaBlocks(css, L.NARROW_QUERY).some((b) => /\.req \.tools \{[^}]*opacity: 1/.test(b)), "always shown on a narrow one");
+});
+
+test("the Dashboard's added, modified and removed bars use the badges' colours, by name", () => {
+  const dash = read("js/dashboard.js");
+  assert.match(dash, /\["ADDED", "k-added"\], \["MODIFIED", "k-modified"\], \["REMOVED", "k-removed"\]/);
+  const badge = (k) => new RegExp(`\\.kind\\.${k} \\{[^}]*color: var\\((--[a-z-]+)\\)`).exec(css)[1];
+  const bar = (k) => new RegExp(`\\.k-${k} \\{[^}]*background: var\\((--[a-z-]+)\\)`).exec(css)[1];
+  for (const k of ["added", "modified", "removed"]) assert.equal(bar(k), badge(k), k);
+  assert.ok(!/\.k[123] \{/.test(css), "the old series colours are gone");
+});
+
+test("a card's tools show on hover or keyboard focus, not after a click inside the card", () => {
+  assert.match(css, /\.req:hover \.tools, \.req:has\(:focus-visible\) \.tools \{[^}]*opacity: 1/);
+  assert.ok(!/\.req:focus-within \.tools/.test(css), "a click on the chip or a button would pin them");
+});
+
+test("charts count in the accent blue in both themes, so there is one blue for links and amounts", () => {
+  const roots = [/:root \{([^}]*)\}/.exec(css)[1], /:root\[data-theme="dark"\] \{([^}]*)\}/.exec(css)[1]];
+  for (const r of roots) assert.match(r, /--series-1: var\(--accent\);/);
+  assert.ok(!/--series-2/.test(css), "the orange series colour is gone: added, modified and removed have their own");
+  for (const k of ["hbar", "cbar", "gbar"]) assert.match(css, new RegExp(`\\.${k} \\{[^}]*background: var\\(--series-1\\)`), k);
+});
+
+test("requirements with no scenario are amber in the Scenarios chart, as no test is, and only when there are some", () => {
+  assert.match(css, /\.cbar\.zero \{[^}]*background: var\(--mod-ink\)/);
+  assert.match(css, /\.tdot\.none \{[^}]*background: var\(--mod-ink\)/, "the same amber as no test");
+  assert.match(read("js/dashboard.js"), /class="cbar \$\{i === 0 && n \? "zero" : ""\}"/, "zero only when the count is above 0");
+  assert.ok(!/\.cbar\.zero \{[^}]*--crit/.test(css), "not red: red is removed");
+});
+
+test("the tests split on the Dashboard uses the dots' colours: green tested, amber untested, grey no ID", () => {
+  const bg = (sel) => (new RegExp(`${sel.replace(/\./g, "\\.")} \\{[^}]*background: var\\((--[a-z0-9-]+)\\)`).exec(css) || [])[1];
+  assert.equal(bg(".t-ok"), bg(".tdot.ok"));
+  assert.equal(bg(".t-none"), bg(".tdot.none"));
+  assert.equal(bg(".t-noid"), "--ink-2");
+  assert.match(css, /\.seg\.t-ok, \.seg\.t-none, \.seg\.t-noid \{[^}]*color: var\(--k-ink\)/, "numbers on the parts are readable");
+});
+
+test("the focus star is styled once, in amber, and stays on the line of the name it follows", () => {
+  assert.match(css, /\.fstar \{[^}]*color: var\(--mod-ink\)/);
+  assert.match(js, /`&nbsp;<span class="fstar" role="img" aria-label="\$\{L\.FOCUS_TIP\}" title="\$\{L\.FOCUS_TIP\}">\$\{L\.FOCUS_STAR\}<\/span>`/);
+});
+
+test("the Dashboard charts stack into one column on a narrow window instead of overflowing it", () => {
+  assert.match(css, /\.dgrid \{ grid-template-columns: repeat\(auto-fit, minmax\(min\(380px, 100%\), 1fr\)\); \}/);
+  assert.match(css, /\.cards \{ grid-template-columns: repeat\(auto-fill, minmax\(min\(300px, 100%\), 1fr\)\); \}/);
+});
+
+test("SC-23 the scan settings sit on the Code tab, each box labelled, full width and wrapping its rule", () => {
+  const code = html.slice(html.indexOf('data-settab-panel="code"'), html.indexOf('data-settab-panel="changes"'));
+  for (const id of ["set-scantests", "set-scanskip", "set-testrule"]) assert.ok(code.includes(`id="${id}"`), `${id} is on the Code tab`);
+  assert.match(code, /<label for="set-scantests">Also count as tests/);
+  assert.match(code, /<label for="set-scanskip">Skip when scanning/);
+  assert.match(css, /#settings textarea, #settings input:not\(\[type=checkbox\]\):not\(\[type=radio\]\) \{[^}]*width: 100%; box-sizing: border-box;/);
+  assert.match(css, /#settings \.scanbuiltin p \{[^}]*overflow-wrap: anywhere;/, "the long rule wraps on a phone");
+  assert.match(js, /\$\("set-scantests"\)\.addEventListener\("input", showTestRule\)/, "the rule shown follows the typing");
+});
+test("SC-23 the out-of-date notice takes a line of its own in the scan bar", () => {
+  assert.match(js, /<span class="scanstop scanold" role="status">/);
+  assert.match(css, /\.scanstop \{ flex: 1 1 100%;/);
+});
+
+test("the logo beside the name is the app's own icon, the one in the tab and the manifest", () => {
+  assert.match(html, /<span class="brand"><img class="logo" src="icons\/icon\.svg" alt="" width="22" height="22">OpenSpec Explorer<\/span>/);
+  assert.match(html, /<link rel="icon" href="icons\/icon\.svg"/);
+  assert.doesNotMatch(css, /\.logo \{[^}]*gradient/, "no separate drawing that can drift from the icon");
+});

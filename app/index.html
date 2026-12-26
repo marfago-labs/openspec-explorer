@@ -15,7 +15,7 @@
 <body>
 <header>
   <button id="menu" title="Menu" aria-label="Open the menu" aria-expanded="false"><i data-ic="menu"></i></button>
-  <span class="brand"><i class="logo"></i>OpenSpec Explorer</span>
+  <span class="brand"><img class="logo" src="icons/icon.svg" alt="" width="22" height="22">OpenSpec Explorer</span>
   <button id="open" title="Open openspec folder" aria-label="Open openspec folder"><i data-ic="folder"></i><span class="lbl">Open openspec folder</span><span class="lbl-s">Open folder</span></button>
   <button id="reopen" hidden></button>
   <button id="reload" hidden title="Read the folder again" aria-label="Reload"><i data-ic="refresh"></i><span class="lbl">Reload</span></button>
@@ -51,6 +51,7 @@
     <p><kbd>Ctrl</kbd> <kbd>K</kbd> jump to anything</p>
     <p><kbd>/</kbd> search (on Requirements: focus the filter)</p>
     <p><kbd>g</kbd> then <kbd>o</kbd> Overview · <kbd>d</kbd> Dashboard · <kbd>p</kbd> Pipeline · <kbd>t</kbd> Timeline · <kbd>c</kbd> Compare · <kbd>m</kbd> Matrix · <kbd>b</kbd> Branches (when several sources) · <kbd>f</kbd> Focus · <kbd>r</kbd> Requirements</p>
+    <p><kbd>[</kbd> collapse the menu on the left to icons and counts, or expand it</p>
     <p><kbd>?</kbd> this help · <kbd>Esc</kbd> close or leave a field</p>
     <h3>On a spec page</h3>
     <p><kbd>j</kbd> next requirement · <kbd>k</kbd> previous</p>
@@ -98,6 +99,15 @@
           <p class="help">Put it in <code>openspec/config.yaml</code>, under <code>operations:</code> <code>apply:</code> <code>guidance:</code>, and in <code>CLAUDE.md</code> or <code>AGENTS.md</code> for work outside OpenSpec</p>
           <div class="agentrule"><code id="set-rule"></code><button id="set-copyrule" type="button" class="mini">Copy</button></div>
           <div id="set-rulecheck" class="rulechecks" aria-live="polite" hidden></div></div></div></div>
+    <div class="field scanset"><h3>Scanning the code</h3>
+      <p class="help">On top of the built-in rules. A change marks the last scan as out of date until you scan again.</p>
+      <details class="scanbuiltin"><summary>What the scan counts as a test now</summary><p class="help" id="set-testrule"></p></details>
+      <label for="set-scantests">Also count as tests <span class="opt">optional</span></label>
+      <p class="help">One per line: a folder such as <code>e2e/</code>, a folder from the top only such as <code>/qa/</code> or <code>src/it/</code>, or a file name such as <code>*Tests.cs</code> (<code>*</code> any text, <code>?</code> one character).</p>
+      <textarea id="set-scantests" rows="3" spellcheck="false" placeholder="e2e/&#10;*Tests.cs"></textarea>
+      <label for="set-scanskip">Skip when scanning <span class="opt">optional</span></label>
+      <p class="help">One folder per line, such as <code>generated</code> anywhere, or <code>/generated</code> or <code>web/vendor</code> from the top only. Added to the folders always skipped (<code>node_modules</code>, <code>dist</code>, <code>build</code> …) and those in <code>.gitignore</code>.</p>
+      <textarea id="set-scanskip" rows="3" spellcheck="false" placeholder="generated&#10;web/vendor"></textarea></div>
   </section>
   <section class="setgrp" role="tabpanel" data-settab-panel="changes">
     <div class="field"><label for="set-later">"Not written yet" line in a proposal</label>
