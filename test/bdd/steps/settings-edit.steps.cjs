@@ -136,6 +136,16 @@ Then("the settings tab {string} is shown", async function (label) {
 Then("the field {string} is not visible", async function (label) {
   assert.equal(await this.page.locator("#settings label", { hasText: label }).isVisible(), false);
 });
+// a short window must not squeeze the tab bar: every tab is drawn whole, its underline below its label
+Then("every settings tab is drawn whole", async function () {
+  const b = await this.page.locator("#settabs").evaluate((el) => {
+    const bar = el.getBoundingClientRect();
+    return { bar: bar.height, tabs: [...el.querySelectorAll("[data-settab]")].filter((t) => t.offsetParent).map((t) => ({ name: t.textContent, h: t.getBoundingClientRect().height, bottom: t.getBoundingClientRect().bottom - bar.top })) };
+  });
+  for (const t of b.tabs) assert.ok(t.bottom <= b.bar + 0.5, `"${t.name}" is cut off: ${t.h}px tall, the tab bar ${b.bar}px`);
+  const save = await this.page.locator("#set-save").evaluate((el) => { const r = el.getBoundingClientRect(), box = el.closest(".setbox").getBoundingClientRect(); return { bottom: r.bottom, box: box.bottom, h: innerHeight }; });
+  assert.ok(save.bottom <= save.box + 0.5 && save.bottom <= save.h, `Save is cut off: its bottom at ${save.bottom}, the dialog ends at ${save.box}`);
+});
 Then("the settings tabs fit without a scroll bar", async function () {
   const box = await this.page.locator("#settabs").evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth }));
   assert.ok(box.sh <= box.ch, `the tab bar overflows downwards (${box.sh} > ${box.ch}), which shows a scroll bar`);

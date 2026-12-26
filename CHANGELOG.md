@@ -42,6 +42,7 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 
 ### Fixed
 
+- In a short window, the Settings tabs were squeezed until their labels were cut off and the underline sat on them. Now only the settings themselves get shorter and scroll, so the tabs and the Save button stay whole.
 - The menu button at the top left is a plain icon, with no box until you point at it, so it no longer looks like a second logo beside the app's. It sits over the menu's icons at every width, full or collapsed to a rail, and the top bar no longer squeezes it just above 900 pixels.
 
 - The Dashboard's charts count in the same blue as links and highlights, so the page has one blue, and colour beyond it always means a state.

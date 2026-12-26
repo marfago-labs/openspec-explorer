@@ -113,3 +113,24 @@ Feature: Settings and editing
     And I save the settings
     Then the settings tab "Changes & checks" is shown
     And the settings dialog says "quiet days"
+
+  Scenario Outline: A short window does not cut the settings tabs off
+    Given a workspace folder named "work"
+    And a repository folder "app" on branch "main" with the example specs
+    And a worktree folder "app-feature" of "app" on branch "feature" with the example specs
+    And a browser window <width> by <height> pixels
+    When I open the viewer and pick the folder
+    And I open the settings
+    Then every settings tab is drawn whole
+    When I open the settings tab "Sources"
+    Then every settings tab is drawn whole
+
+    Examples:
+      | width | height |
+      | 1280  | 800    |
+      | 1280  | 660    |
+      | 1280  | 640    |
+      | 1280  | 420    |
+      | 740   | 360    |
+      | 390   | 600    |
+      | 390   | 420    |

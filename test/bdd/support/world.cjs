@@ -43,7 +43,7 @@ class ViewerWorld extends World {
   async settingsTab(name) { await this.page.click(`#settabs [data-settab="${name}"]`); }
 
   async openViewer({ pick = true } = {}) {
-    await this.page.setViewportSize({ width: this.width, height: 800 });
+    await this.page.setViewportSize({ width: this.width, height: this.height || 800 });
     await this.page.addInitScript(installFolder, { files: this.files, rootName: this.rootName });
     await this.page.goto(this.baseUrl + "/index.html");
     if (pick) {

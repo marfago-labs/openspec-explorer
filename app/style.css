@@ -354,8 +354,8 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 
 /* ----- settings ----- */
 #settings .setbox { display: flex; flex-direction: column; max-height: 84vh; padding: 0; overflow: hidden; }
-#settings .sethead { padding: 4px 22px 6px; }
-#settings .settabs { display: flex; gap: 2px; padding: 0 16px; box-shadow: inset 0 -1px 0 var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }   /* the line is a shadow, so the tabs' underline never overflows into a scroll bar */
+#settings .sethead { padding: 4px 22px 6px; flex: none; }   /* only the body gives way in a short window: the tab bar, which scrolls sideways, would otherwise shrink to nothing */
+#settings .settabs { flex: none; display: flex; gap: 2px; padding: 0 16px; box-shadow: inset 0 -1px 0 var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }   /* the line is a shadow, so the tabs' underline never overflows into a scroll bar */
 #settings .settabs button { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 10px; font-size: 14px; color: var(--ink-2); cursor: pointer; }
 #settings .settabs button:hover { color: var(--ink); }
 #settings .settabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
@@ -365,6 +365,7 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 #settings .sethead h2 { margin: 14px 0 2px; }
 #settings .sethead .hint { margin: 0; }
 #settings .setbody { overflow: auto; padding: 4px 22px 8px; flex: 1; min-height: min(420px, 50vh); }
+@media (max-height: 640px) { #settings .setbody { min-height: 0; } }   /* a short window: the body scrolls, so the tabs and Save stay in view */
 #settings .setgrp { padding: 14px 0; }
 #settings .setgrp:first-child { border-top: 0; }
 #settings .setgrp h3 { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
@@ -394,7 +395,7 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 #settings .rulecheck.found { background: var(--ok-bg); color: var(--ok-ink); }
 #settings .rulecheck.outside { background: var(--bg-3); color: var(--ink-2); }
 #settings .rulecheck .ic { flex: none; }
-#settings .setfoot { padding: 10px 22px 14px; border-top: 1px solid var(--line); background: var(--bg); }
+#settings .setfoot { flex: none; padding: 10px 22px 14px; border-top: 1px solid var(--line); background: var(--bg); }
 #settings .setfoot .err:empty { display: none; }
 #settings .setfoot .err { margin: 0 0 8px; }
 #settings .row { display: flex; gap: 8px; } #settings .grow { flex: 1; }

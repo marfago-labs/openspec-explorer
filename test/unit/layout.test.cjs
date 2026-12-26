@@ -167,3 +167,10 @@ test("the menu button's margin undoes the top bar's padding at each width, so it
   assert.match(rail, /body\.navrail #menu \{ margin-left: -3\.5px; \}/, "the rail: 16 - 3.5 + 18 = 30.5, the middle of its 62px less its border");
   assert.match(at900, /body\.navopen #menu \{ background: var\(--hover\);/, "pressed while the menu is slid in");
 });
+
+test("in a short window only the settings body gives way: the heading, tab bar and footer keep their height", () => {
+  assert.match(css, /#settings \.settabs \{ flex: none;/, "the tab bar scrolls sideways, so without this it shrinks to nothing");
+  assert.match(css, /#settings \.sethead \{[^}]*flex: none;/);
+  assert.match(css, /#settings \.setfoot \{ flex: none;/, "Save stays in view");
+  assert.match(mediaBlocks(css, "(max-height: 640px)").join("\n"), /#settings \.setbody \{ min-height: 0; \}/);
+});

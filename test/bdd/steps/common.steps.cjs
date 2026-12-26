@@ -17,6 +17,7 @@ Given("every file in the folder has the same last-edited time of {int} days ago"
   for (const f of Object.values(this.files)) f.age = days;   // what a git checkout or a copy does
 });
 Given("a browser window {int} pixels wide", function (w) { this.width = w; });
+Given("a browser window {int} by {int} pixels", function (w, h) { this.width = w; this.height = h; });
 
 // ----- opening and moving around
 When("I open the viewer and pick the folder", async function () { await this.openViewer(); });
