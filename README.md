@@ -105,7 +105,7 @@ Keep the folder under version control and review the diff.
 
 - **Requirement IDs**
   - **Requirement ID patterns:** one regular expression per line. Built in: IDs such as `REQ-12` or `LNK-03` (a capital-letter prefix, a dash and a number). An **Add** button each puts in two other styles some teams use: `ADR 0021` (architecture decision records) and `Matrix row 1-2`.
-  - **ADR folder:** with the ADR pattern on, a link such as `ADR 0021` that no requirement carries opens the record from this folder of the repository, read only (a file such as `0021-title.md`). Default `docs/adr`; empty opens nothing. ADRs are not part of OpenSpec.
+  - **ADR folder:** with the ADR pattern on, a link such as `ADR 0021` that no requirement carries opens the record from this folder of the repository, read only (a file such as `0021-title.md`). Default `docs/adr`; empty opens nothing. When the record has no file yet, the page lists the openspec files that mention it, such as the change that plans it. ADRs are not part of OpenSpec.
 - **Code & AI agents**
   - **Code search link:** an `http:` or `https:` address with `{id}` in it, for example `https://example.com/search?q={id}`. It adds a search icon next to each ID. The viewer makes no request itself.
   - **Agent instructions:** the two lines that ask AI agents to give requirements IDs and to write them in tests and code, with Copy buttons (see [Tracing requirements to tests and code](#tracing-requirements-to-tests-and-code)).

@@ -90,6 +90,7 @@ const world = (over = {}) => {
     "changes/mine/specs/links/spec.md": "# d\n\n" + delta({ MODIFIED: [req("LNK-02 Expire")] }),
     ...over,
   };
+  for (const k of Object.keys(f)) if (f[k] === undefined) delete f[k];   // undefined: the file is not there
   const idx = P.buildIndex(folder(f));
   return { idx, c: idx.changes.get("mine") };
 };
@@ -105,15 +106,51 @@ test("readiness: a finished, consistent change passes every check", () => {
 test("readiness: open tasks, and a change with no tasks at all", () => {
   let { idx, c } = world({ "changes/mine/tasks.md": tasks(1, 3) });
   assert.deepEqual(failing(L.readiness(idx, c)), ["tasks"]);
-  assert.match(L.readiness(idx, c).checks[0].detail, /2 still open/);
-  ({ idx, c } = world({ "changes/mine/tasks.md": "" }));
-  assert.match(L.readiness(idx, c).checks[0].detail, /no tasks/);
+  const k = L.readiness(idx, c).checks[0];
+  assert.equal(k.label, "2 of 3 tasks still open", "while open, the heading states the fact");
+  assert.equal(k.goal, "Every task is done");
+  ({ idx, c } = world());
+  assert.equal(L.readiness(idx, c).checks[0].label, "Every task is done", "once met, the heading is the goal");
+  assert.equal(L.readiness(idx, c).checks[0].detail, "");
+});
+test("readiness: every open check states a fact, never its goal; every met check shows its goal", () => {
+  const bare = req("ST-01 Count", { scenarios: [] });
+  const { idx, c } = world({
+    "changes/mine/tasks.md": tasks(0, 1),
+    "changes/mine/proposal.md": proposal({ declared: ["links", "stats", "ghost"], later: ["One"] }),
+    "changes/mine/specs/stats/spec.md": "# d\n\n" + delta({ ADDED: [bare] }),
+    "changes/mine/specs/links/spec.md": "# d\n\n" + delta({ ADDED: [req("LNK-01 Redirect")], MODIFIED: [req("LNK-09 Nowhere")] }),
+  });
+  const r = L.readiness(idx, c);
+  assert.deepEqual(r.checks.map((k) => k.label), [
+    "1 of 1 tasks still open",
+    "1 capability not written yet",
+    "1 spec named in the proposal is not written",
+    "1 requirement has no scenario",
+    "1 requirement it modifies or removes is not in the main specs",
+    "1 requirement it adds is already in the main specs",
+  ]);
+  for (const k of r.checks) assert.notEqual(k.label, k.goal, k.id);
+  for (const k of world().c && L.readiness(world().idx, world().c).checks) assert.equal(k.label, k.goal, k.id);
+});
+test("readiness: with no tasks the check says so, and says whether tasks.md is missing or has none", () => {
+  let { idx, c } = world({ "changes/mine/tasks.md": "" });
+  let k = L.readiness(idx, c).checks[0];
+  assert.equal(k.ok, false);
+  assert.equal(k.label, "No tasks yet", "not \"Every task is done\", which reads as done next to Open");
+  assert.equal(k.detail, "tasks.md has no tasks written as - [ ] …");
+  ({ idx, c } = world({ "changes/mine/tasks.md": "## 1. Work\n* [ ] 1.1 a star is not a task line\n" }));
+  assert.equal(L.readiness(idx, c).checks[0].detail, "tasks.md has no tasks written as - [ ] …");
+  ({ idx, c } = world({ "changes/mine/tasks.md": undefined }));
+  k = L.readiness(idx, c).checks[0];
+  assert.equal(k.label, "No tasks yet");
+  assert.equal(k.detail, "There is no tasks.md.");
 });
 test("readiness: capabilities not written yet", () => {
   const { idx, c } = world({ "changes/mine/proposal.md": proposal({ declared: ["links", "stats"], later: ["One", "Two"] }) });
   const r = L.readiness(idx, c);
   assert.deepEqual(failing(r), ["later"]);
-  assert.match(r.checks[1].detail, /2 capabilities that are not written yet/);
+  assert.equal(r.checks[1].label, "2 capabilities not written yet");
 });
 test("readiness: a spec named in the proposal that has no delta", () => {
   const { idx, c } = world({ "changes/mine/proposal.md": proposal({ declared: ["links", "stats", "ghost"] }) });
@@ -364,6 +401,22 @@ test("isAdrFile knows the usual file names of a record, and only Markdown", () =
   for (const name of ["0023-replace-the-contract.md", "adr-0023-x.md", "ADR_23.md", "23.md", "0023.md"]) assert.ok(L.isAdrFile(name, 23), name);
   for (const name of ["0230-x.md", "0002-x.md", "README.md", "0023-x.txt", "template.md"]) assert.ok(!L.isAdrFile(name, 23), name);
   assert.ok(!L.isAdrFile("0023-x.md", null));
+});
+
+test("adrMentions finds the lines citing an ADR, in any spelling, active changes first", () => {
+  const ms = L.adrMentions([
+    ["specs/links/spec.md", "Follows ADR-25."],
+    ["changes/archive/2025-01-01-old/design.md", "See adr 025."],
+    ["changes/deploy/tasks.md", "- [ ] 1.2 Write ADR 0025\nADR 250 and ADR 0251 are others\nADR 25 again\nADR 25 three\nADR 25 four"],
+    ["changes/other/proposal.md", "Nothing here, ADR 0026."],
+  ], 25);
+  assert.deepEqual(ms.map((m) => [m.path, m.change, m.archived, m.count]), [
+    ["changes/deploy/tasks.md", "deploy", false, 4],
+    ["specs/links/spec.md", null, false, 1],
+    ["changes/archive/2025-01-01-old/design.md", null, true, 1],
+  ]);
+  assert.deepEqual(ms[0].lines, [{ line: 1, text: "- [ ] 1.2 Write ADR 0025" }, { line: 3, text: "ADR 25 again" }, { line: 4, text: "ADR 25 three" }]);
+  assert.deepEqual(L.adrMentions([["a.md", "ADR 25"]], null), []);
 });
 
 test("adrDirCheck takes a folder inside the repository, and empty turns ADR records off", () => {

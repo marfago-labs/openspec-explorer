@@ -148,6 +148,7 @@ li.step b { display: inline-block; min-width: 58px; font-size: 12px; color: var(
 li.step b.when { color: var(--when); } li.step b.then { color: var(--then); } li.step b.and { color: var(--ink-2); }
 a.ref { background: var(--accent-soft); border-radius: 4px; padding: 0 3px; }
 .adrpath { margin: 0 0 6px; } .adrpath a { cursor: pointer; }
+.adrmentions ul { margin: 4px 0 10px; padding-left: 20px; } .adrmentions ul ul { margin: 2px 0 6px; } .adrmentions a { cursor: pointer; } .adrmentions input[type=checkbox] { margin: 0 2px 0 0; vertical-align: -2px; }
 .mdlink { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .idsugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .idsugg:empty { display: none; } .idsugg button { font-weight: 400; }
 li.task { list-style: none; } ul.tasks { padding-left: 4px; }

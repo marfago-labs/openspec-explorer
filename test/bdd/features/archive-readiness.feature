@@ -20,14 +20,22 @@ Feature: Archive readiness
     When I go to "/c/add-analytics?tab=overview"
     Then the checklist says "5 of 6 checks pass"
     And the check "Every task is done" is done
-    And the check "Nothing left to write" is open
+    And the check "3 capabilities not written yet" is open
     And the current stage is "Implementing"
 
-  Scenario: Open tasks are reported with their number
+  Scenario: An open check states the fact, not its goal
     Given I have opened the viewer
     When I go to "/c/add-analytics?tab=overview"
-    Then the check "Every task is done" is open
-    And I see "2 still open"
+    Then the check "2 of 5 tasks still open" is open
+    And no open check reads "Every task is done"
+
+  Scenario: A change without tasks is asked for a task list, not told every task is done
+    Given the file "changes/expiring-links/tasks.md" says "## 1. Work\n* [ ] 1.1 written with a star\n"
+    And I have opened the viewer
+    When I go to "/c/expiring-links?tab=overview"
+    Then the check "No tasks yet" is open
+    And I see "tasks.md has no tasks written as - [ ] …"
+    And I do not see "Every task is done"
 
   Scenario: Archived changes have no checklist
     Given I have opened the viewer

@@ -75,13 +75,20 @@
     const missing = mine.filter((r) => (r.kind === "MODIFIED" || r.kind === "REMOVED") && !main.has(key(r)));
     const dup = mine.filter((r) => r.kind === "ADDED" && main.has(key(r)));
     const names = (rs) => rs.slice(0, 4).map((r) => r.name).join("; ") + (rs.length > 4 ? ` and ${rs.length - 4} more` : "");
+    // each check: its goal, which is the heading once it is met, and while it is open a heading that states the fact,
+    // so "Open" never sits next to a sentence that reads as done
+    const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+    const check = (id, ok, goal, fact, detail = "") => ({ id, ok, goal, label: ok ? goal : fact, detail: ok ? "" : detail });
+    const hasTasksFile = (c.files || []).some((p) => /(^|\/)tasks\.md$/.test(p));
     const checks = [
-      { id: "tasks", ok: c.tasks.total > 0 && open === 0, label: "Every task is done", detail: !c.tasks.total ? "The change has no tasks." : open ? `${open} still open.` : "" },
-      { id: "later", ok: !nLater, label: "Nothing left to write", detail: nLater ? `The proposal lists ${nLater} capabilit${nLater === 1 ? "y" : "ies"} that ${nLater === 1 ? "is" : "are"} not written yet.` : "" },
-      { id: "planned", ok: !planned.length, label: "Every spec named in the proposal is written", detail: planned.length ? `Not written: ${planned.join(", ")}.` : "" },
-      { id: "scenarios", ok: !noScen.length, label: "Every requirement has a scenario", detail: noScen.length ? `Without one: ${names(noScen)}.` : "" },
-      { id: "exists", ok: !missing.length, label: "What it modifies or removes exists in the main specs", detail: missing.length ? `Not found: ${names(missing)}.` : "" },
-      { id: "new", ok: !dup.length, label: "What it adds is not already in the main specs", detail: dup.length ? `Already there: ${names(dup)}.` : "" },
+      c.tasks.total
+        ? check("tasks", open === 0, "Every task is done", `${open} of ${c.tasks.total} tasks still open`)
+        : check("tasks", false, "Every task is done", "No tasks yet", hasTasksFile ? "tasks.md has no tasks written as - [ ] …" : "There is no tasks.md."),
+      check("later", !nLater, "Nothing left to write", `${n(nLater, "capability", "capabilities")} not written yet`, "The proposal lists them as still to be written."),
+      check("planned", !planned.length, "Every spec named in the proposal is written", `${n(planned.length, "spec named in the proposal is", "specs named in the proposal are")} not written`, `Not written: ${planned.join(", ")}.`),
+      check("scenarios", !noScen.length, "Every requirement has a scenario", `${n(noScen.length, "requirement has", "requirements have")} no scenario`, `Without one: ${names(noScen)}.`),
+      check("exists", !missing.length, "What it modifies or removes exists in the main specs", `${n(missing.length, "requirement it modifies or removes is", "requirements it modifies or removes are")} not in the main specs`, `Not found: ${names(missing)}.`),
+      check("new", !dup.length, "What it adds is not already in the main specs", `${n(dup.length, "requirement it adds is", "requirements it adds are")} already in the main specs`, `Already there: ${names(dup)}.`),
     ];
     const mineKeys = new Set(mine.map(key));
     const clash = [...idx.changes.values()].filter((o) => !o.archived && o !== c && idx.reqs.some((r) => r.change === o.name && mineKeys.has(key(r)))).map((o) => o.name);
@@ -193,6 +200,21 @@
     return { ok: true, dir: d };
   }
   function adrNumber(ref) { const m = /^ADR[ -]?(\d+)$/i.exec(String(ref).trim()); return m ? Number(m[1]) : null; }
+  // The lines of the openspec files that cite ADR n (ADR 25, ADR-0025, adr 025), for an ADR with no file yet: which change
+  // plans it. entries: [path, text] pairs. Active changes first, then path order, at most `most` lines each; a change's own files name it
+  function adrMentions(entries, n, most = 3) {
+    if (n == null) return [];
+    const re = new RegExp(`\\bADR[ -]?0*${Number(n)}(?!\\d)`, "i"), out = [];
+    for (const [path, text] of entries) {
+      const lines = [];
+      String(text || "").split(/\r?\n/).forEach((t, i) => { if (re.test(t)) lines.push({ line: i + 1, text: t.trim() }); });
+      if (!lines.length) continue;
+      const m = /^changes\/(?!archive\/)([^/]+)\//.exec(path);
+      out.push({ path, change: m ? m[1] : null, archived: /^changes\/archive\//.test(path), count: lines.length, lines: lines.slice(0, most) });
+    }
+    const rank = (x) => (x.change ? 0 : x.archived ? 2 : 1);   // active changes first, the archive last
+    return out.sort((a, b) => rank(a) - rank(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  }
   function isAdrFile(name, n) { const m = /^(?:adr[-_ ]?)?(\d+)(?:[-_ .][^/]*)?\.md$/i.exec(name); return !!m && n != null && Number(m[1]) === n; }
 
   // [text](target) in Markdown, split out of a line: plain text parts, and links of three kinds. "ref" when the text is an
@@ -212,6 +234,6 @@
     return out;
   }
 
-  const api = { REPO, mdLinkParts, adrDirCheck, adrNumber, isAdrFile, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  const api = { REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

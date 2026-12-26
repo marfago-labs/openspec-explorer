@@ -427,8 +427,29 @@ async function viewAdr(ref) {
   try { path = await findAdr(L.adrNumber(label)); if (path) text = await readAt(activeSrc().parent, path); } catch { text = null; }
   if (location.hash !== here) return;   // another page was opened meanwhile
   if (text == null) return setView(`<h1>${esc(label)}</h1>
-    <p class="hint">No requirement has this ID, and no file for it was found in <code>${esc(adrDir())}/</code> of <code>${esc(activeSrc().folder || "the repository")}</code>. The ADR folder can be changed in Settings.</p><p>${search}</p>`);
+    <p class="hint">No requirement has this ID, and no file for it was found in <code>${esc(adrDir())}/</code> of <code>${esc(activeSrc().folder || "the repository")}</code>. The ADR folder can be changed in Settings.</p>${adrMentionsHtml(label)}<p>${search}</p>`);
   setView(`<p class="meta adrpath"><code>${esc(path)}</code> · read only, from the repository · ${search}</p><div class="adrdoc">${mdHtml(text)}</div>`);
+}
+
+// One quoted line of Markdown, inline: a heading's #, a quote's > and a list marker go, a task's box shows as a checkbox
+function mentionLine(t) {
+  let s = t.replace(/^#{1,6}\s+/, "").replace(/^>\s?/, "");
+  const m = /^(?:[-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?/.exec(s);
+  let box = "";
+  if (m) { s = s.slice(m[0].length); if (m[1]) box = `<input type="checkbox" disabled${m[1] === " " ? "" : " checked"} aria-label="${m[1] === " " ? "Open task" : "Done task"}"> `; }
+  return box + inline(s);
+}
+// For an ADR with no file: the openspec files that cite it, so a change that plans the record (it is not written yet) shows
+function adrMentionsHtml(label) {
+  const ms = L.adrMentions([...files].map(([p, f]) => [p, f.text]), L.adrNumber(label));
+  if (!ms.length) return `<p class="hint">No file in the openspec folder mentions ${esc(label)} either.</p>`;
+  const plans = [...new Set(ms.filter((m) => m.change).map((m) => m.change))];
+  const lead = plans.length
+    ? `It may not be written yet: ${plans.map((c) => `<a data-go="/c/${enc(c)}">${esc(c)}</a>`).join(", ")} ${plans.length === 1 ? "is a change that mentions" : "are changes that mention"} it.`
+    : `These files mention it:`;
+  const rows = ms.map((m) => `<li><a data-go="${esc(fileUrl(m.path))}"><code>${esc(m.path)}</code></a>${m.archived ? ` <span class="meta">archived</span>` : ""}
+    <ul>${m.lines.map((l) => `<li><span class="meta">line ${l.line}</span> ${mentionLine(l.text)}</li>`).join("")}${m.count > m.lines.length ? `<li class="meta">and ${m.count - m.lines.length} more</li>` : ""}</ul></li>`).join("");
+  return `<div class="adrmentions"><p>${lead}</p><ul>${rows}</ul></div>`;
 }
 
 // With the viewer scoped to the focus: the specs the change adds that are not main specs yet, so an empty or short list is explained
