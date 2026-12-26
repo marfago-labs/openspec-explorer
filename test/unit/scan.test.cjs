@@ -523,7 +523,7 @@ test("SC-15 packScan and unpackScan: a scan survives the round trip as plain dat
   const back = SC.unpackScan(packed);
   assert.equal(back.saved, true);
   assert.deepEqual([...back.byId], [["A-1", [{ path: "tests/t.py", line: 3, text: "A-1 works", kind: "test" }]]]);
-  assert.deepEqual({ ...back, byId: null }, { at: 1700000000000, files: 12, bytes: 3456, stopped: "", skippedLarge: 1, unreadable: 2, limits: { files: 10, bytes: 20 }, byId: null, saved: true });
+  assert.deepEqual({ ...back, byId: null }, { at: 1700000000000, files: 12, bytes: 3456, stopped: "", skippedLarge: 1, unreadable: 2, limits: { files: 10, bytes: 20 }, rulesKey: "", byId: null, saved: true });
 });
 
 test("SC-15 packScan and unpackScan: a stopped scan keeps its reason, and missing counts read as zero", () => {
@@ -532,7 +532,7 @@ test("SC-15 packScan and unpackScan: a stopped scan keeps its reason, and missin
   assert.equal(back.skippedLarge, 0);
   assert.equal(back.unreadable, 0);
   const bare = SC.unpackScan({ v: 1, at: 1, files: 0, byId: [] });
-  assert.deepEqual({ ...bare, byId: [...bare.byId] }, { at: 1, files: 0, bytes: 0, stopped: "", skippedLarge: 0, unreadable: 0, limits: SC.LIMITS, byId: [], saved: true });
+  assert.deepEqual({ ...bare, byId: [...bare.byId] }, { at: 1, files: 0, bytes: 0, stopped: "", skippedLarge: 0, unreadable: 0, limits: SC.LIMITS, rulesKey: "", byId: [], saved: true });
 });
 
 test("SC-15 unpackScan: anything that does not look like a saved scan is dropped, not half used", () => {
@@ -553,4 +553,125 @@ test("SC-15 unpackScan: anything that does not look like a saved scan is dropped
   ];
   for (const b of bad) assert.equal(SC.unpackScan(b), null, JSON.stringify(b));
   assert.ok(SC.unpackScan(good));
+});
+
+// ----- SC-23 the reader's additions from Settings: more that counts as a test, more folders to skip
+test("SC-23 scanRules: folders, folders from the top and file names, each kept as written", () => {
+  const r = SC.scanRules("e2e/\n src/IT/ \n*Tests.cs\nfoo_?.rb\n\n", "generated\nweb/vendor/\n");
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.tests.map((t) => t.src), ["e2e/", "src/IT/", "*Tests.cs", "foo_?.rb"]);
+  assert.deepEqual(r.skip.map((x) => x.src), ["generated/", "web/vendor/"]);
+  assert.ok(r.key, "rules give a key");
+});
+test("SC-23 scanRules: no lines, an empty list or nothing at all give no rules and an empty key", () => {
+  for (const v of [undefined, "", "  \n ", []]) {
+    const r = SC.scanRules(v, v);
+    assert.deepEqual([r.tests, r.skip, r.errors, r.key], [[], [], [], ""], JSON.stringify(v));
+  }
+});
+test("SC-23 scanRules: takes a list as saved in Settings and gives the same key as the text", () => {
+  assert.equal(SC.scanRules(["e2e/", "*Tests.cs"], ["generated/"]).key, SC.scanRules("e2e/\n*Tests.cs", "generated").key);
+});
+test("SC-23 scanRules: a leading / or ./ means from the top only, as in .gitignore; backslashes read as /", () => {
+  const r = SC.scanRules("./e2e/\n/qa/\n/src\\it\\\nwide/", "./gen\n/web\\vendor\\\nout");
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.tests.map((t) => t.src), ["/e2e/", "/qa/", "src/it/", "wide/"]);
+  assert.deepEqual(r.skip.map((x) => x.src), ["/gen/", "web/vendor/", "out/"]);
+  assert.equal(SC.kindOf("qa/a.js", r), "test");
+  assert.equal(SC.kindOf("web/qa/a.js", r), "code", "/qa/ is the top folder only");
+  assert.equal(SC.kindOf("web/wide/a.js", r), "test", "wide/ is any folder");
+  assert.equal(SC.scanRules("/x.cs", "").errors.length, 1, "a file name has no folder to start from");
+});
+test("SC-23 scanRules: the key changes with every rule, so a scan made by other rules can be told apart", () => {
+  const keys = ["e2e/", "e2e/\nqa/", "qa/"].map((t) => SC.scanRules(t, "").key);
+  keys.push(SC.scanRules("", "e2e").key);
+  assert.equal(new Set(keys).size, keys.length);
+});
+test("SC-23 scanRules: says what is wrong with a line, and keeps the good ones", () => {
+  const r = SC.scanRules("e2e/\nsrc/*/\nsrc/x.cs\n../up/\n./\n", "gen*\n..\na/../b\nok");
+  assert.deepEqual(r.tests.map((t) => t.src), ["e2e/"]);
+  assert.deepEqual(r.skip.map((x) => x.src), ["ok/"]);
+  assert.equal(r.errors.length, 7, r.errors.join("\n"));
+  assert.match(r.errors[0], /"src\/\*\/": a folder takes no \* or \?/);
+  assert.match(r.errors[1], /"src\/x\.cs": end a folder with \//);
+  assert.match(r.errors[2], /"\.\.\/up\/" is not a folder or file name inside the scanned folder/);
+  assert.match(r.errors[4], /"gen\*": a folder to skip takes no \* or \?/);
+});
+test("SC-23 kindOf: a folder anywhere, a folder from the top, a file name with * and ?", () => {
+  const r = SC.scanRules("e2e/\nsrc/it/\n*Tests.cs\nchk_?.rb", "");
+  assert.equal(SC.kindOf("web/e2e/login.js", r), "test");
+  assert.equal(SC.kindOf("E2E/login.js", r), "test", "folders match in any case, as the built-in ones do");
+  assert.equal(SC.kindOf("src/it/deep/a.py", r), "test");
+  assert.equal(SC.kindOf("lib/src/it/a.py", r), "code", "a folder from the top only matches there");
+  assert.equal(SC.kindOf("src/item/a.py", r), "code", "a whole folder name, not a prefix");
+  assert.equal(SC.kindOf("App/LinkTests.cs", r), "test");
+  assert.equal(SC.kindOf("App/LinkTests.cs.bak", r), "code", "the whole file name");
+  assert.equal(SC.kindOf("lib/chk_a.rb", r), "test");
+  assert.equal(SC.kindOf("lib/chk_ab.rb", r), "code", "? is one character");
+  assert.equal(SC.kindOf("e2e.js", r), "code", "a folder rule does not match a file");
+});
+test("SC-23 kindOf: without additions nothing changes, and the built-in rules still apply with them", () => {
+  const r = SC.scanRules("e2e/", "");
+  for (const p of ["tests/a.py", "src/a.test.js", "docs/a.md", "README.md", "src/a.py", "web/e2e/a.js"]) {
+    assert.equal(SC.kindOf(p), SC.kindOf(p, SC.scanRules()), p);
+  }
+  assert.equal(SC.kindOf("tests/a.py", r), "test");
+  assert.equal(SC.kindOf("docs/a.md", r), "docs");
+  assert.equal(SC.kindOf("src/a.py", r), "code");
+});
+test("SC-23 kindOf: an addition wins over the docs rule", () => {
+  const r = SC.scanRules("docs/examples/\n*.feature.md", "");
+  assert.equal(SC.kindOf("docs/examples/check.py", r), "test");
+  assert.equal(SC.kindOf("specs/links.feature.md", r), "test");
+  assert.equal(SC.kindOf("docs/guide.md", r), "docs");
+});
+test("SC-23 kindOf: characters a regular expression would read are taken as written", () => {
+  const r = SC.scanRules("a+b.(x).js", "");
+  assert.equal(SC.kindOf("src/a+b.(x).js", r), "test");
+  assert.equal(SC.kindOf("src/aab.xx.js", r), "code");
+});
+test("SC-23 testRule, testSteps and noTestHint name the additions, and every name they list is one kindOf counts", () => {
+  const r = SC.scanRules("e2e/\nsrc/it/\n*Tests.cs", "");
+  const rule = SC.testRule(r), m = rule.match(/Keep the test under (.+?), or name the file (.+?)\. Markdown/);
+  assert.ok(m, rule);
+  const list = (t) => t.replace(/ or /g, ", ").split(", ");
+  assert.ok(list(m[1]).includes("e2e/") && list(m[1]).includes("src/it/"), m[1]);
+  assert.ok(list(m[2]).includes("*Tests.cs"), m[2]);
+  for (const d of list(m[1])) assert.equal(SC.kindOf(`${d}x.py`, r), "test", d);
+  for (const n of list(m[2])) assert.equal(SC.kindOf(`lib/${n.replace(/\*/g, "links")}`, r), "test", n);
+  assert.ok(SC.testSteps(["LNK-01"], r).join(" ").includes("*Tests.cs"));
+  assert.ok(SC.noTestHint(["LNK-01"], r).includes("e2e/"));
+  assert.equal(SC.testRule(), SC.testRule(SC.scanRules()), "no additions: the built-in rule");
+  assert.ok(!SC.testRule().includes("e2e/"));
+});
+test("SC-23 scanTree: /name skips the top folder only", async () => {
+  const { root } = folder({ "generated/a.py": "LNK-01", "lib/generated/b.py": "LNK-01" });
+  const res = await SC.scanTree(root, { ids: ["LNK-01"], rules: SC.scanRules("", "/generated") });
+  assert.deepEqual(res.byId.get("LNK-01").map((m) => m.path), ["lib/generated/b.py"]);
+});
+test("SC-23 scanTree: counts the additions as tests, skips the folders given, and keeps the rules' key", async () => {
+  const { root, reads } = folder({
+    "e2e/login.spec_x.js": "LNK-01",
+    "App/LinkTests.cs": "LNK-02",
+    "src/links.py": "LNK-01 LNK-02",
+    "generated/client.py": "LNK-01",
+    "web/vendor/lib.js": "LNK-01",
+    "lib/web/vendor/own.js": "LNK-02",
+  });
+  const rules = SC.scanRules("e2e/\n*Tests.cs", "generated\nweb/vendor");
+  const res = await SC.scanTree(root, { ids: ["LNK-01", "LNK-02"], rules });
+  const kinds = (id) => res.byId.get(id).map((m) => `${m.path}:${m.kind}`).sort();
+  assert.deepEqual(kinds("LNK-01"), ["e2e/login.spec_x.js:test", "src/links.py:code"]);
+  assert.deepEqual(kinds("LNK-02"), ["App/LinkTests.cs:test", "lib/web/vendor/own.js:code", "src/links.py:code"], "a folder from the top is skipped only there");
+  for (const p of reads) assert.ok(!/^generated\/|^web\/vendor\//.test(p), `read ${p}`);
+  assert.equal(res.rulesKey, rules.key);
+  const plain = await SC.scanTree(root, { ids: ["LNK-01"] });
+  assert.equal(plain.rulesKey, "");
+  assert.equal(plain.byId.get("LNK-01").find((m) => m.path === "e2e/login.spec_x.js").kind, "code", "without the rule it is code");
+  assert.ok(plain.byId.get("LNK-01").some((m) => m.path === "generated/client.py"), "without the rule the folder is read");
+});
+test("SC-23 packScan and unpackScan keep the rules' key; an odd one reads as none", () => {
+  const sc = { at: 1, files: 1, bytes: 1, limits: SC.LIMITS, rulesKey: SC.scanRules("e2e/", "").key, byId: new Map() };
+  assert.equal(SC.unpackScan(SC.packScan(sc)).rulesKey, sc.rulesKey);
+  assert.equal(SC.unpackScan({ ...SC.packScan(sc), rulesKey: 5 }).rulesKey, "");
 });

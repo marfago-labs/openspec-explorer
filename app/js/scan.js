@@ -57,8 +57,51 @@
   // file names that mark a test anywhere, each with the pattern the hint shows: kindOf and testRule read the same list
   const TEST_NAMES = [[/^test_.*\.py$/, "test_*.py"], [/_test\.[^.]+$/, "*_test.*"], [/\.test\.[^.]+$/, "*.test.*"],
     [/\.spec\.[^.]+$/, "*.spec.*"], [/Test\.java$/, "*Test.java"], [/\.feature$/, "*.feature"]];
-  function kindOf(path) {
+  // SC-23 the reader's own additions, from Settings, on top of the built-in rules: more that marks a test, more folders to leave out.
+  // A test line: `name/` a folder with that name anywhere, `/name/` or `a/b/` that folder from the top of the scanned folder (as in .gitignore),
+  // else a file name where * stands for any text and ? for one character. A skip line: `name` or `name/` a folder with that name anywhere,
+  // `/name` or `a/b` that folder from the top. A leading ./ reads as /. Folders take no * or ?. Returns { tests, skip, key, errors }: key changes whenever the rules do.
+  const globRe = (g) => new RegExp("^" + [...g].map((c) => (c === "*" ? ".*" : c === "?" ? "." : escRe(c))).join("") + "$");
+  const ruleLines = (v) => (Array.isArray(v) ? v : String(v || "").split(/\r?\n/)).map((x) => String(x).trim()).filter(Boolean);
+  function scanRules(tests, skip) {
+    const out = { tests: [], skip: [], errors: [] };
+    const top = (raw) => /^\.?[\\/]/.test(raw);                 // from the top only
+    const clean = (raw) => raw.replace(/\\/g, "/").replace(/^\.?\/+/, "").replace(/\/{2,}/g, "/");
+    const bad = (l) => !l || l === "/" || l.split("/").some((p) => p === ".." || p === ".");
+    for (const raw of ruleLines(tests)) {
+      const l = clean(raw);
+      if (bad(l)) { out.errors.push(`"${raw}" is not a folder or file name inside the scanned folder.`); continue; }
+      if (l.endsWith("/")) {
+        const p = l.slice(0, -1);
+        if (/[*?]/.test(p)) { out.errors.push(`"${raw}": a folder takes no * or ?. Name the folder, such as e2e/.`); continue; }
+        if (p.includes("/")) out.tests.push({ path: p.toLowerCase(), src: l });
+        else if (top(raw)) out.tests.push({ path: p.toLowerCase(), src: "/" + l });
+        else out.tests.push({ dir: p.toLowerCase(), src: l });
+      } else if (l.includes("/") || top(raw)) {
+        out.errors.push(`"${raw}": end a folder with /, such as e2e/, or give a file name only, such as *Tests.cs.`);
+      } else out.tests.push({ name: globRe(l), src: l });
+    }
+    for (const raw of ruleLines(skip)) {
+      const l = clean(raw).replace(/\/+$/, "");
+      if (bad(l)) { out.errors.push(`"${raw}" is not a folder inside the scanned folder.`); continue; }
+      if (/[*?]/.test(l)) { out.errors.push(`"${raw}": a folder to skip takes no * or ?. Name the folder, such as generated.`); continue; }
+      if (l.includes("/")) out.skip.push({ path: l, src: l + "/" });
+      else if (top(raw)) out.skip.push({ path: l, src: "/" + l + "/" });
+      else out.skip.push({ dir: l, src: l + "/" });
+    }
+    out.key = out.tests.length || out.skip.length ? JSON.stringify([out.tests.map((t) => t.src), out.skip.map((x) => x.src)]) : "";
+    return out;
+  }
+  const NO_RULES = scanRules();
+  // a test by the reader's additions: these win over the docs rule, so a folder of tests under docs/ can be counted
+  function extraTest(rules, dirs, name) {
+    const at = dirs.join("/") + "/";
+    return (rules.tests || []).some((t) => (t.dir ? dirs.includes(t.dir) : t.path ? at.startsWith(t.path + "/") : t.name.test(name)));
+  }
+  const extraSkip = (rules, name, path) => (rules.skip || []).some((x) => (x.dir ? x.dir === name : x.path === path));
+  function kindOf(path, rules = NO_RULES) {
     const parts = String(path).split("/"), name = parts[parts.length - 1], dirs = parts.slice(0, -1).map((d) => d.toLowerCase());
+    if (extraTest(rules, dirs, name)) return "test";
     if (dirs.includes("docs") || /\.(md|rst)$/i.test(name)) return "docs";
     if (dirs.some((d) => TEST_DIRS.has(d)) || TEST_NAMES.some(([re]) => re.test(name))) return "test";
     return "code";
@@ -243,23 +286,30 @@
   // What the scan counts as a test, in words: shown wherever a requirement has none.
   const orList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}` : xs.join(""));
   const idForms = (ids) => [...new Set((ids || []).map(String).filter(Boolean).flatMap((id) => [id, underscored(id)]))];
-  const TEST_WHERE = () => `Keep the test under ${orList([...TEST_DIRS].map((d) => d + "/"))}, or name the file ${orList(TEST_NAMES.map(([, l]) => l))}.`;
+  // with the reader's additions from Settings, when there are any
+  const TEST_WHERE = (rules = NO_RULES) => {
+    const extra = rules.tests || [];
+    const dirs = [...[...TEST_DIRS].map((d) => d + "/"), ...extra.filter((t) => !t.name).map((t) => t.src)];
+    const names = [...TEST_NAMES.map(([, l]) => l), ...extra.filter((t) => t.name).map((t) => t.src)];
+    return `Keep the test under ${orList(dirs)}, or name the file ${orList(names)}.`;
+  };
   const TEST_DOCS = "Markdown and .rst files count as docs, wherever they are.";
   // the steps for one requirement: how to write its ID, where the test goes, what never counts
-  function testSteps(ids) {
+  function testSteps(ids, rules) {
     const forms = idForms(ids), first = (ids || []).map(String).find((id) => /^[A-Za-z0-9_]+(-[A-Za-z0-9_]+)+$/.test(id));
-    return [`Write ${orList(forms)} in the test, in that case${first ? ` (as in test_${underscored(first)}_…)` : ""}.`, TEST_WHERE(), TEST_DOCS];
+    return [`Write ${orList(forms)} in the test, in that case${first ? ` (as in test_${underscored(first)}_…)` : ""}.`, TEST_WHERE(rules), TEST_DOCS];
   }
-  const testRule = () => `A test counts when it holds the ID, exactly or with "_" for "-", in the same case. ${TEST_WHERE()} ${TEST_DOCS}`;
-  const noTestHint = (ids) => `No test file mentions ${orList(idForms(ids))}. ${testSteps(ids).join(" ")}`;
+  const testRule = (rules) => `A test counts when it holds the ID, exactly or with "_" for "-", in the same case. ${TEST_WHERE(rules)} ${TEST_DOCS}`;
+  const noTestHint = (ids, rules) => `No test file mentions ${orList(idForms(ids))}. ${testSteps(ids, rules).join(" ")}`;
 
   async function listDir(dir) { const out = []; for await (const e of dir.entries()) out.push(e); return out.sort((a, b) => a[0].localeCompare(b[0])); }
 
   // SC-04 SC-07 SC-08 SC-14 walks one root, reading only. Returns { byId: Map id -> [{ path, line, text, kind }], files, bytes, stopped: "" | "files" | "bytes" }.
   // A subfolder holding its own .git (a nested repository, worktree or submodule) is left out.
-  async function scanTree(rootDir, { ids, limits = LIMITS, onProgress } = {}) {
+  // SC-23 rules: the reader's additions (scanRules); the result keeps their key, so a page can tell the scan was made by other rules
+  async function scanTree(rootDir, { ids, limits = LIMITS, onProgress, rules = NO_RULES } = {}) {
     const find = matcher(ids);
-    const res = { byId: new Map(), files: 0, bytes: 0, stopped: "", skippedLarge: 0, unreadable: 0 };
+    const res = { byId: new Map(), files: 0, bytes: 0, stopped: "", skippedLarge: 0, unreadable: 0, rulesKey: rules.key || "" };
     let ign = NO_IGNORE;
     try { ign = parseGitignore(await (await (await rootDir.getFileHandle(".gitignore")).getFile()).text()); } catch { /* no .gitignore */ }
     async function walk(dir, prefix, entries) {
@@ -267,7 +317,7 @@
         if (res.stopped) return;
         const path = prefix + name;
         if (h.kind === "directory") {
-          if (skipDir(name, ign, prefix === "")) continue;
+          if (skipDir(name, ign, prefix === "") || extraSkip(rules, name, path)) continue;
           let sub;
           try { sub = await listDir(h); } catch { res.unreadable++; continue; }   // one unreadable folder must not end the whole scan
           if (sub.some(([n]) => n === ".git")) continue;
@@ -288,7 +338,7 @@
         res.files++; res.bytes += size;
         if (onProgress && res.files % 100 === 0) await onProgress(res.files);
         if (looksBinary(text)) continue;
-        const kind = kindOf(path), found = find(text);
+        const kind = kindOf(path, rules), found = find(text);
         const clean = cleanMentionLines(path, text, found.map((m) => m.line));
         for (const m of found) {
           if (!res.byId.has(m.id)) res.byId.set(m.id, []);
@@ -334,7 +384,7 @@
 
   // A scan kept between visits (IndexedDB): plain data only, and anything that does not look like a scan is dropped.
   function packScan(sc) {
-    return { v: 1, at: sc.at, files: sc.files, bytes: sc.bytes, stopped: sc.stopped || "", skippedLarge: sc.skippedLarge || 0, unreadable: sc.unreadable || 0,
+    return { v: 1, at: sc.at, files: sc.files, bytes: sc.bytes, stopped: sc.stopped || "", skippedLarge: sc.skippedLarge || 0, unreadable: sc.unreadable || 0, rulesKey: sc.rulesKey || "",
       limits: sc.limits, byId: [...sc.byId].map(([id, ms]) => [id, ms.map((m) => ({ path: m.path, line: m.line, text: m.text, kind: m.kind, ...(typeof m.clean === "string" ? { clean: m.clean } : {}) }))]) };
   }
   const KINDS = new Set(["test", "code", "docs"]);
@@ -348,9 +398,9 @@
       byId.set(e[0], e[1]);
     }
     return { at: o.at, files: o.files, bytes: o.bytes || 0, stopped: o.stopped || "", skippedLarge: o.skippedLarge || 0, unreadable: o.unreadable || 0,
-      limits: o.limits || LIMITS, byId, saved: true };
+      limits: o.limits || LIMITS, rulesKey: typeof o.rulesKey === "string" ? o.rulesKey : "", byId, saved: true };
   }
 
-  const api = { SKIP_DIRS, SECRET_RE, MAX_FILE, LIMITS, parseGitignore, skipDir, skipFile, isOpenspecDir, kindOf, looksBinary, matcher, idSpans, lineParts, isMarkdown, cutLine, langOf, cleanLine, stepLine, cleanMentionLines, testRule, testSteps, noTestHint, scanTree, mentionsOf, mentionFiles, mentionText, mentionChip, isTested, packScan, unpackScan };
+  const api = { SKIP_DIRS, SECRET_RE, MAX_FILE, LIMITS, parseGitignore, skipDir, skipFile, isOpenspecDir, scanRules, kindOf, looksBinary, matcher, idSpans, lineParts, isMarkdown, cutLine, langOf, cleanLine, stepLine, cleanMentionLines, testRule, testSteps, noTestHint, scanTree, mentionsOf, mentionFiles, mentionText, mentionChip, isTested, packScan, unpackScan };
   if (typeof module !== "undefined") module.exports = api; else root.SpecScan = api;
 })(typeof window !== "undefined" ? window : globalThis);

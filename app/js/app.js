@@ -43,6 +43,7 @@ const icon = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" width=
 document.querySelectorAll("i[data-ic]").forEach((el) => { el.outerHTML = icon(el.dataset.ic); });
 
 let files = new Map(); // path -> { handle, text }
+const narrow = matchMedia(L.NARROW_QUERY);   // up to this width the menu is a slide-in, wider it can be a rail (style.css)
 let idx = null;        // result of P.buildIndex
 let rootDir = null;    // the folder the user picked (it may hold one openspec folder or several)
 
@@ -262,7 +263,7 @@ async function pickFolder() {
 }
 $("srcsel").onchange = (e) => useSource(e.target.value);
 
-function rebuild() { idx = P.buildIndex(files); renderTree(); }
+function rebuild() { idx = P.buildIndex(files); adrList.key = ""; renderTree(); }   // the ADR folder is read again too
 
 // What every file said when the page was last drawn. An edit is only saved if the file still says that,
 // so a save never rests on a form, editor or checkbox list that was drawn from older text.
@@ -294,7 +295,7 @@ async function writeFile(path, text) {
 
 const SETTINGS_KEY = "sv-settings";
 // RL-01 RL-06 codeSearch is empty by default, and like every setting it is kept in this browser only
-const settingsDefaults = () => ({ ...P.DEFAULTS, warnMain: true, untraced: true, staleDays: 7, codeSearch: "", adrDir: "docs/adr" });
+const settingsDefaults = () => ({ ...P.DEFAULTS, warnMain: true, untraced: true, staleDays: 7, codeSearch: "", adrDir: "docs/adr", scanTests: [], scanSkip: [] });
 let settings = (() => { try { return { ...settingsDefaults(), ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch { return settingsDefaults(); } })();
 let REF_RE = /(?!)/g;
 // RL-04 ID tags, each with a small "search the code" icon when the Code search link setting is filled in
@@ -419,6 +420,30 @@ async function findAdr(n) {
   for await (const [name, h] of d.entries()) if (h.kind === "file" && L.isAdrFile(name, n)) names.push(name);
   return names.length ? dir + "/" + names.sort()[0] : null;
 }
+// The names of the files in the ADR folder, read once for each source, folder and load of the openspec folder (rebuild
+// clears it); null when ADR records are off, there is no repository folder, or the ADR folder is missing
+async function adrList() {
+  const x = activeSrc(), dir = adrDir();
+  const key = `${activeKey}|${dir}|${settings.ids.join("\n")}`;
+  if (adrList.key === key) return adrList.names;
+  let names = null;
+  if (x && x.parent && L.adrOn(settings.ids, dir)) {
+    try {
+      let d = x.parent;
+      for (const p of dir.split("/")) d = await d.getDirectoryHandle(p);
+      names = [];
+      for await (const [name, h] of d.entries()) if (h.kind === "file") names.push(name);
+    } catch { names = null; }
+  }
+  adrList.key = key; adrList.names = names;
+  return names;
+}
+// For the Dashboard: the ADRs the openspec files cite that have no file yet, or undefined when ADR records are off
+function adrHealth() {
+  if (adrList.names == null || adrList.key !== `${activeKey}|${adrDir()}|${settings.ids.join("\n")}`) return undefined;
+  const cited = L.adrCited([...files].map(([p, f]) => [p, f.text]));
+  return { dir: adrDir(), records: L.adrRecords(adrList.names).length, cited: cited.length, missing: L.adrMissing(cited, adrList.names) };
+}
 async function viewAdr(ref) {
   const label = normRef(ref), here = location.hash;
   const search = `<a data-refsearch="${esc(label)}">Requirements that mention ${esc(label)}</a>`;
@@ -466,8 +491,8 @@ function renderTree() {
   if (!idx) return;
   const cur = location.hash.slice(1) || "/";
   // what: says what the count is when the page shows more than it counts, as Pipeline does with its archived lane
-  const a = (url, label, n, ic, hint, what) => `<a data-go="${esc(url)}" data-q="${esc(label.toLowerCase())}" title="${esc(label)}${what ? `: ${esc(what)}` : ""}${hint ? ` (${hint})` : ""}" class="${cur.split("?")[0] === url.split("?")[0] ? "active" : ""}">${icon(ic || "file")}<span class="lab">${esc(label)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
-  const sec = (key, ic, title, n, body, dflt = true) => `<details class="nsec" data-sec="${key}" ${(navState[key] ?? dflt) ? "open" : ""}><summary>${icon("chevron", "chev")}${icon(ic)}<span class="lab">${title}</span>${n != null ? `<span class="n">${n}</span>` : ""}</summary>${body}</details>`;
+  const a = (url, label, n, ic, hint, what, mark = "") => `<a data-go="${esc(url)}" data-q="${esc(label.toLowerCase())}" title="${esc(label)}${what ? `: ${esc(what)}` : ""}${hint ? ` (${hint})` : ""}" class="${cur.split("?")[0] === url.split("?")[0] ? "active" : ""}">${icon(ic || "file")}<span class="lab">${esc(label)}${mark}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
+  const sec = (key, ic, title, n, body, dflt = true) => `<details class="nsec" data-sec="${key}" ${(navState[key] ?? dflt) ? "open" : ""}><summary title="${esc(title)}">${icon("chevron", "chev")}${icon(ic)}<span class="lab">${title}</span>${n != null ? `<span class="n">${n}</span>` : ""}</summary>${body}</details>`;
   const changes = [...idx.changes.values()];
   const active = changes.filter((c) => !c.archived), archived = changes.filter((c) => c.archived).reverse();
   const count = (cap) => idx.reqs.filter((r) => r.scope === "current" && r.cap === cap).length;
@@ -483,7 +508,7 @@ function renderTree() {
     (shownSources().length > 1 ? a("/branches", "Branches", shownSources().length - 1, "branches", "g b", "sources compared with the base, one row each") : "") +   // the base is not a row of its own
     a("/reqs", "All requirements", idx.reqs.filter((r) => rq.scope[r.scope] && (!fs || fs.has(r.cap))).length, "list", "g r") + `</div>` +   // as many as the page lists before a search
     sec("specs", "file", "Specs", specList.length, specList.map((c) => a(fileUrl(c.path), c.name, count(c.name), "file")).join("") + newSpecsHint(fc, fs)) +
-    sec("changes", "change", "Active changes", activeList.length, activeList.map((c) => a("/c/" + enc(c.name), c.name, `${c.tasks.done}/${c.tasks.total}`, c.tasks.total && c.tasks.done === c.tasks.total ? "done" : "change")).join("") || `<p class="hint">None.</p>`) +
+    sec("changes", "change", "Active changes", activeList.length, activeList.map((c) => a("/c/" + enc(c.name), c.name, `${c.tasks.done}/${c.tasks.total}`, c.tasks.total && c.tasks.done === c.tasks.total ? "done" : "change", "", L.isFocus(fc && fc.name, c.name) ? L.FOCUS_TIP.toLowerCase() : "", star(c.name))).join("") || `<p class="hint">None.</p>`) +
     (fs ? "" : sec("archive", "archive", "Archive", archived.length, archived.map((c) => a("/c/" + enc(c.name), c.name, null, "archive")).join(""), false)) +
     (idx.other.length && !fs ? sec("other", "gear", "Other", idx.other.length, idx.other.map((p) => a(fileUrl(p), p, null, "gear")).join("")) : "") +
     `<p class="hint nomatch" hidden>Nothing matches.</p>`;
@@ -525,6 +550,13 @@ function focusChange() {
   const act = [...idx.changes.values()].filter((c) => !c.archived);
   return act.length === 1 ? act[0] : null;                  // the only change in progress is the obvious focus
 }
+// a star after the name of the change you focus on, in every view that names changes (L.isFocus); "" for any other. A
+// no-break space keeps it on the line of the name's end
+function star(name) {
+  const f = focusChange();
+  return f && L.isFocus(f.name, name) ? `&nbsp;<span class="fstar" role="img" aria-label="${L.FOCUS_TIP}" title="${L.FOCUS_TIP}">${L.FOCUS_STAR}</span>` : "";
+}
+const starText = (label, name) => L.focusText(label, focusChange() && focusChange().name, name);
 const focusScope = () => { const f = focusMode && focusChange(); return f ? new Set(f.specs.map((s) => s.name)) : null; };
 function setFocus(name) { focusName = name || "none"; localStorage.setItem(FOCUS_KEY, focusName); render(); }
 function setFocusMode(on) { focusMode = on; localStorage.setItem(FOCUSMODE_KEY, on ? "1" : "0"); render(); }
@@ -622,7 +654,7 @@ function focusTests(mine) {
     if (!sc) return "";
     if (!r.ids.length) return `<td class="meta">No ID to look for</td>`;
     const tf = [...new Set(SC.mentionsOf(sc.byId, r.ids).list.filter((m) => m.kind === "test").map((m) => m.path))].sort();
-    return `<td>${tf.length ? tf.map((p) => `<code class="mp">${esc(p)}</code>`).join(" ") : `<span class="tchip none" title="${esc(SC.noTestHint(r.ids))}">No test</span>`}</td>`;
+    return `<td>${tf.length ? tf.map((p) => `<code class="mp">${esc(p)}</code>`).join(" ") : `<span class="tchip none" title="${esc(SC.noTestHint(r.ids, scanRules()))}">No test</span>`}</td>`;
   };
   return `${scanBar()}<table class="rtable ftests"><thead><tr><th>ID</th><th>Requirement</th><th></th>${sc ? "<th>Test files</th>" : ""}</tr></thead><tbody>${list.map((r) =>
     `<tr data-go="${esc(fileUrl(r.path, r.index) + (sc ? "&m=1" : ""))}"><td class="ids">${idTags(r.ids)}</td><td>${esc(r.name)}</td><td>${kindChip(r.kind)}</td>${cell(r)}</tr>`).join("")}</tbody></table>`;
@@ -678,7 +710,7 @@ function viewTimeline() {
   const rows = [...all].sort((p, q) => dayNum(p.start) - dayNum(q.start) || p.c.name.localeCompare(q.c.name)).map(({ c, start, end }) => {
     const s = dayNum(start), e = Math.max(s, dayNum(end || today)), days = e - s + 1;
     const state = end ? "archived" : "open";
-    return `<div class="trow" data-go="/c/${enc(c.name)}"><span class="gname" title="${esc(c.name)}">${esc(shortName(c))}</span>
+    return `<div class="trow" data-go="/c/${enc(c.name)}"><span class="gname" title="${esc(c.name)}">${esc(shortName(c))}${star(c.name)}</span>
       <span class="gtrack"><span class="gbar ${state}" tabindex="0" style="left:${pct(s - lo)};width:${pct(days)}" data-tv="${days} day${days === 1 ? "" : "s"}" data-tl="${esc(shortName(c))} · ${esc(start)} → ${esc(end || "today")}${end ? "" : " (in progress)"}"></span></span>
       <span class="gstate ${state}">${end ? "✓ Archived" : "◐ In progress"}</span></div>`;
   }).join("");
@@ -689,7 +721,7 @@ function viewTimeline() {
   ev.sort((p, q) => (q.d.localeCompare(p.d)) || (p.k === "archived" ? -1 : 1));
   const days = [...new Set(ev.map((x) => x.d))];
   const list = days.map((d) => `<section class="day"><h3>${esc(d)}</h3><ul>${ev.filter((x) => x.d === d).map(({ k, c }) =>
-    `<li class="ev ${k}" data-go="/c/${enc(c.name)}"><span class="evk">${k === "archived" ? "✓ Archived" : "○ Started"}</span><a>${esc(shortName(c))}</a>
+    `<li class="ev ${k}" data-go="/c/${enc(c.name)}"><span class="evk">${k === "archived" ? "✓ Archived" : "○ Started"}</span><a>${esc(shortName(c))}</a>${star(c.name)}
       <span class="evs">${c.tasks.total ? `${c.tasks.done}/${c.tasks.total} tasks` : "no tasks"}${c.specs.length ? " · " + specSummary(c) : ""}</span></li>`).join("")}</ul></section>`).join("");
 
   setView(`<h1>Timeline</h1>
@@ -710,7 +742,7 @@ function viewCompare(params) {
   if (!A && !B) { A = all[all.length - 2]; B = all[all.length - 1]; }
   else if (!B) B = [...all].reverse().find((c) => c !== A);
   else if (!A) A = [...all].reverse().find((c) => c !== B);
-  const opt = (c, sel) => `<option value="${esc(c.name)}" ${c === sel ? "selected" : ""}>${esc(shortName(c))}${c.archived ? " (archived)" : ""}</option>`;
+  const opt = (c, sel) => `<option value="${esc(c.name)}" ${c === sel ? "selected" : ""}>${esc(starText(shortName(c), c.name))}${c.archived ? " (archived)" : ""}</option>`;
   const picker = `<div class="cmppick"><label>Change A <select id="cmpa">${all.map((c) => opt(c, A)).join("")}</select></label>
     <button id="cmpswap" title="Swap A and B">⇄</button>
     <label>Change B <select id="cmpb">${all.map((c) => opt(c, B)).join("")}</select></label></div>`;
@@ -764,7 +796,7 @@ function viewCompare(params) {
   const group = (t, rs) => `<div><h3>${t} <small>${rs.length}</small></h3>${rs.length ? `<ul class="plain clk">${rs.map(li).join("")}</ul>` : `<p class="none">None.</p>`}</div>`;
 
   setView(`<h1>Compare changes</h1>${picker}
-    <p class="meta"><a data-go="/c/${enc(A.name)}">Open ${esc(shortName(A))}</a> · <a data-go="/c/${enc(B.name)}">Open ${esc(shortName(B))}</a></p>
+    <p class="meta"><a data-go="/c/${enc(A.name)}">Open ${esc(shortName(A))}</a>${star(A.name)} · <a data-go="/c/${enc(B.name)}">Open ${esc(shortName(B))}</a>${star(B.name)}</p>
     <h2>At a glance</h2>${table}
     <h2>Specs</h2>${specTable}
     <h2>Requirements</h2>
@@ -800,7 +832,7 @@ function viewBranches(params) {
       : f.type === "requirement"
         ? ["Requirement", `${f.cap}: ${f.title}`, "Each source rewrote this requirement differently."]
         : ["Requirement", `${f.cap}: ${f.title}`, `Different changes touch it: ${f.changes.join(", ")}.`];
-    return `<div class="radarcard"><div class="rchead">${chip("modified", kind)}<b>${esc(head)}</b></div><p class="rcwhy">${esc(why)}</p><div class="rcsrc">${sources}</div></div>`;
+    return `<div class="radarcard"><div class="rchead">${chip("modified", kind)}<b>${esc(head)}${f.type === "change" ? star(f.name) : ""}</b></div><p class="rcwhy">${esc(why)}</p><div class="rcsrc">${sources}</div></div>`;
   };
   const radar = others.length < 2
     ? `<p class="brnote">The overlap check needs the base and at least two other sources.</p>`
@@ -830,7 +862,7 @@ function viewBranches(params) {
       if (!side) return `<span class="none">–</span>`;
       return side.idx.changes.get(n).specs.map((x) => `<div class="brreq"><span class="mono">${esc(x.name)}</span> <small>${esc(specCounts(x) || x.state)}</small></div>`).join("");
     };
-    const row = (name, status, links) => `<tr><td class="brname">${esc(name)}</td><td>${status}</td><td>${drafts(name)}</td><td class="brlinks">${links}</td></tr>`;
+    const row = (name, status, links) => `<tr><td class="brname">${esc(name)}${star(name)}</td><td>${status}</td><td>${drafts(name)}</td><td class="brlinks">${links}</td></tr>`;
     const cr = [
       ...c.onlyHere.map((n) => row(n, chip("added", `Only in ${B.label}`), open(B, "/c/" + enc(n), "open"))),
       ...c.onlyBase.map((n) => row(n, chip("removed", `Only in ${A.label}`), open(A, "/c/" + enc(n), "open"))),
@@ -882,7 +914,7 @@ function viewMatrix(params) {
   if (!changes.length) return setView(`<h1>Matrix</h1><p class="hint">There are no changes in this folder, so there is nothing to cross with the specs.</p>`);
   const url = (o) => { const p = { v: mode, cap, f: flt, ...o }; return `/matrix?v=${p.v}${p.cap ? "&cap=" + enc(p.cap) : ""}${p.f ? "&f=" + p.f : ""}`; };
   const stageLabel = (c) => { const s = STAGES.find((x) => x.id === stageOf(c)); return `${s.icon} ${s.label}`; };
-  const head = `<thead><tr><th class="mr corner"></th>${changes.map((c) => `<th class="mc" title="${esc(c.name)}"><a data-go="/c/${enc(c.name)}">${esc(shortName(c))}</a><span class="ms">${stageLabel(c)}</span></th>`).join("")}<th class="mt">Changes</th></tr></thead>`;
+  const head = `<thead><tr><th class="mr corner"></th>${changes.map((c) => `<th class="mc" title="${esc(c.name)}"><a data-go="/c/${enc(c.name)}">${esc(shortName(c))}</a>${star(c.name)}<span class="ms">${stageLabel(c)}</span></th>`).join("")}<th class="mt">Changes</th></tr></thead>`;
   const total = (n) => `<td class="mt">${n ? (n > 1 ? `<b>${n}×</b>` : "1×") : "–"}</td>`;
   const tabs = `<div class="mtabs" role="tablist">
     <a role="tab" data-go="${esc(url({ v: "req" }))}" class="${mode === "req" ? "on" : ""}">Requirements × changes</a>
@@ -934,7 +966,7 @@ function viewMatrix(params) {
 function viewPipeline() {
   const all = [...idx.changes.values()];
   const byStage = (id) => all.filter((c) => stageOf(c) === id);
-  const card = (c) => `<a class="card pc" data-go="/c/${enc(c.name)}"><h3>${esc(c.name)}</h3>
+  const card = (c) => `<a class="card pc" data-go="/c/${enc(c.name)}"><h3>${esc(c.name)}${star(c.name)}</h3>
     ${c.why ? `<p>${inline(trunc(c.why, 120), false)}</p>` : ""}
     ${c.tasks.total ? `<div class="meta">${bar(c.tasks.done, c.tasks.total)} ${c.tasks.done}/${c.tasks.total} tasks</div>` : `<div class="meta">no tasks</div>`}
     ${specRows(c, false)}
@@ -989,7 +1021,11 @@ function render() {
   else if (parts[0] === "matrix") viewMatrix(params);
   else if (parts[0] === "branches" && shownSources().length > 1) viewBranches(params);
   else if (parts[0] === "focus") viewFocus(params);
-  else if (parts[0] === "dashboard") setView(window.Dashboard.build(idx, { esc, enc, top: scanBar(), cfg: { ...settings, scan: activeScan() } }));
+  else if (parts[0] === "dashboard") {
+    const here = location.hash, before = adrList.key;
+    setView(window.Dashboard.build(idx, { esc, enc, star, top: scanBar(), cfg: { ...settings, scan: activeScan(), scanRules: scanRules(), adr: adrHealth() } }));
+    adrList().then(() => { if (adrList.key !== before && location.hash === here) render(); });   // the ADR folder is read once, then the page is drawn again
+  }
   else if (parts[0] === "c" && idx.changes.has(parts[1])) viewChange(idx.changes.get(parts[1]), params);
   else if (parts[0] === "adr") viewAdr(params.get("n") || "");
   else if (parts[0] === "f" && files.has(parts[1])) viewFile(parts[1], params.get("r"), params.get("m") === "1");
@@ -1015,14 +1051,14 @@ function recentStrip(limit = 6) {
   if (!datesInfo().ok) {   // file dates are not real edit times: show what is true instead (created: date and task progress)
     const act = [...idx.changes.values()].filter((c) => !c.archived).sort((a, b) => (b.created || "").localeCompare(a.created || "") || a.name.localeCompare(b.name));
     return (act.length ? `<div class="recent"><span class="rtitle">In progress</span>${act.map((c) =>
-      `<a class="rchip" data-go="/c/${enc(c.name)}" title="${esc(c.name)}"><span class="rn">${esc(c.name)}</span><span class="rk">${c.created ? "created " + esc(c.created) : "no created date"}</span><span class="rw">${c.tasks.done}/${c.tasks.total} tasks</span></a>`).join("")}</div>` : "") + datesNote();
+      `<a class="rchip" data-go="/c/${enc(c.name)}" title="${esc(c.name)}"><span class="rn">${esc(c.name)}${star(c.name)}</span><span class="rk">${c.created ? "created " + esc(c.created) : "no created date"}</span><span class="rw">${c.tasks.done}/${c.tasks.total} tasks</span></a>`).join("")}</div>` : "") + datesNote();
   }
   const rs = [...files].filter(([p, f]) => f.mtime && !/(^|\/)\.openspec\.yaml$/.test(p)).sort((x, y) => y[1].mtime - x[1].mtime).slice(0, limit);
   if (!rs.length) return "";
   const quiet = quietChanges();
   return `<div class="recent"><span class="rtitle">Recently edited</span>${rs.map(([p, f]) => { const l = fileLabel(p);
     return `<a class="rchip" data-go="${esc(fileUrl(p))}" title="${esc(p)}"><span class="rn">${esc(l.name)}</span><span class="rk">${esc(l.kind)}</span><span class="rw">${ago(f.mtime)}</span></a>`; }).join("")}</div>${quiet.length ? `<div class="quietbar" role="status"><span class="rtitle rquiet" title="In-progress changes with no edit for ${settings.staleDays} days or more">▲ Gone quiet</span>${quiet.map(({ c, last }) =>
-    `<a class="rchip stale" data-go="/c/${enc(c.name)}" title="${esc(c.name)}: last edit ${L.localDay(new Date(last))}"><span class="rn">${esc(shortName(c))}</span><span class="rk">no edit for ${daysSince(last)} days</span><span class="rw">${c.tasks.done}/${c.tasks.total} tasks done</span></a>`).join("")}</div>` : ""}`;
+    `<a class="rchip stale" data-go="/c/${enc(c.name)}" title="${esc(c.name)}: last edit ${L.localDay(new Date(last))}"><span class="rn">${esc(shortName(c))}${star(c.name)}</span><span class="rk">no edit for ${daysSince(last)} days</span><span class="rw">${c.tasks.done}/${c.tasks.total} tasks done</span></a>`).join("")}</div>` : ""}`;
 }
 
 function viewOverview() {
@@ -1036,7 +1072,7 @@ function viewOverview() {
     return `<a class="card" data-go="${esc(fileUrl(c.path))}"><h3>${esc(c.name)}</h3><p>${inline(trunc(c.purpose.replace(/\n/g, " "), 230), false)}</p>
       <div class="meta">${rs.length} requirements · ${rs.reduce((n, r) => n + r.scenarioCount, 0)} scenarios</div></a>`;
   };
-  const changeCard = (c) => `<a class="card" data-go="/c/${enc(c.name)}"><h3>${esc(c.name)}</h3>
+  const changeCard = (c) => `<a class="card" data-go="/c/${enc(c.name)}"><h3>${esc(c.name)}${star(c.name)}</h3>
     <p>${inline(trunc(c.why || "", 260), false)}</p>
     <div class="meta">${bar(c.tasks.done, c.tasks.total)} ${c.tasks.done}/${c.tasks.total} tasks · touches ${c.deltas.map((d) => esc(d.cap)).join(", ") || "no specs"}</div></a>`;
   setView(`
@@ -1129,13 +1165,13 @@ function viewFile(path, focus, mentions) {
     <div class="specpage">
       <div class="specmain">
         <h1>${esc(p.title.replace(/ Specification$/, ""))}</h1>
-        ${where ? `<p class="meta">Delta spec of change <a data-go="/c/${enc(where)}">${esc(where)}</a></p>` : ""}
+        ${where ? `<p class="meta">Delta spec of change <a data-go="/c/${enc(where)}">${esc(where)}</a>${star(where)}</p>` : ""}
         <div class="purpose">${mdHtml(p.purpose)}</div>
         <div id="reqlist">${reqs.map(reqCard).join("")}</div>
         <p><button id="addreq">+ Add requirement</button></p>
       </div>
       <aside class="toc"><b>${reqs.length} requirements</b>
-        ${reqs.map((r) => `<a data-jump="r${r.index}">${tocDot(r)}${r.ids.length ? `<span class="id">${esc(r.ids.join(" "))}</span> ` : ""}${esc(trunc(r.name, 60))}</a>`).join("")}
+        ${reqs.map((r) => { const t = tocRow(r); return `<a data-jump="r${r.index}" class="${t.cls}" title="${esc(t.title)}">${t.dot}${r.ids.length ? `<span class="id">${esc(r.ids.join(" "))}</span> ` : ""}${esc(trunc(r.name, 60))}</a>`; }).join("")}
       </aside>
     </div>`, path);
   kb.cur = focus != null ? +focus : -1;
@@ -1154,12 +1190,14 @@ function viewFile(path, focus, mentions) {
   }
 }
 
-// in the list beside a spec, after a scan: green when a test file mentions the requirement, amber when none does
-function tocDot(r) {
-  const sc = activeScan();
-  if (!sc || !r.ids.length) return "";
-  const ok = SC.isTested(sc.byId, r.ids);
-  return `<i class="tdot ${ok ? "ok" : "none"}" role="img" aria-label="${ok ? "A test mentions it" : "No test mentions it"}" title="${ok ? "A test mentions it" : "No test mentions it"} (last code scan)"></i>`;
+// in the list beside a spec: the bar says what the changes do to the requirement (L.reqState: green added, amber modified,
+// red removed, blue renamed, grey untouched), the dot whether a test mentions it after a code scan (green yes, amber no);
+// the row's tooltip spells both out (L.tocTip)
+function tocRow(r) {
+  const sc = activeScan(), m = sc && r.ids.length ? SC.mentionsOf(sc.byId, r.ids) : null, tested = m ? m.test > 0 : null;
+  const st = L.reqState(idx.reqs, r), cls = { added: 1, modified: 1, removed: 1, renamed: 1 }[st.state] ? `st-${st.state}` : "";
+  const dot = tested == null ? "" : `<i class="tdot ${tested ? "ok" : "none"}" role="img" aria-label="${tested ? "A test mentions it" : "No test mentions it"}"></i>`;
+  return { cls, title: L.tocTip(st, !!r.kind, m), dot };
 }
 
 // scenarios as a list or as GIVEN/WHEN/THEN columns (remembered)
@@ -1197,6 +1235,10 @@ window.addEventListener("afterprint", () => { $("printarea").innerHTML = ""; doc
 // ----- code scan (requirement-scan)
 const SC = window.SpecScan;
 const activeScan = () => (activeSrc() ? scans.get(activeSrc().key) : null);
+// SC-23 the reader's additions to the scan's rules, from Settings
+const scanRules = () => SC.scanRules(settings.scanTests, settings.scanSkip);
+// a scan made by other rules than the ones saved now: its counts may be off until the next scan
+const scanOld = (sc) => !!sc && (sc.rulesKey || "") !== scanRules().key;
 // SC-12 the IDs a source holds: its main specs and its open changes (archived deltas are history)
 const scanIds = () => [...new Set(idx.reqs.filter((r) => r.scope !== "archive").flatMap((r) => r.ids))];
 // SC-09 the last scan of each source is kept in IndexedDB, under the picked folder's name and the source,
@@ -1213,7 +1255,7 @@ async function runScan() {
   const limits = window.__scanLimits || SC.LIMITS;   // tests shrink the limits; the app always uses SC.LIMITS
   await busy(true, "Scanning code ...");
   try {
-    const res = await SC.scanTree(x.parent, { ids: scanIds(), limits, onProgress: (n) => busy(true, `Scanning code: ${n} files`) });
+    const res = await SC.scanTree(x.parent, { ids: scanIds(), limits, rules: scanRules(), onProgress: (n) => busy(true, `Scanning code: ${n} files`) });
     const sc = { ...res, at: Date.now(), limits };
     scans.set(x.key, sc);
     idb.set(SC.packScan(sc), scanKey(rootDir, x));
@@ -1237,7 +1279,8 @@ function scanBar() {
   const info = sc
     ? `<span class="meta">Scanned ${esc(L.ago(sc.at, Date.now()))}${sc.saved ? ", kept from before the folder was last opened: files changed since then are not shown until you scan again" : ""} · ${sc.files.toLocaleString("en")} files in <code>${esc(scanPath(x))}</code>${sc.skippedLarge ? ` · ${sc.skippedLarge} file${sc.skippedLarge === 1 ? "" : "s"} over 1 MB skipped` : ""}${sc.unreadable ? ` · ${sc.unreadable} file${sc.unreadable === 1 ? "" : "s"} could not be read` : ""}. A mention is not proof that a scenario is covered.</span>`
     : `<span class="meta">Find which tests, code and docs in <code>${esc(scanPath(x))}</code> mention each requirement ID. Reads only; nothing is written or sent.</span>`;
-  return `<div class="scanbar"><button type="button" data-scan>${sc ? "Scan again" : "Scan code"}</button>${info}${stop}</div>`;
+  const old = scanOld(sc) ? `<span class="scanstop scanold" role="status">The scan settings changed after this scan: scan again to count by them.</span>` : "";
+  return `<div class="scanbar"><button type="button" data-scan>${sc ? "Scan again" : "Scan code"}</button>${info}${stop}${old}</div>`;
 }
 // SC-10 on a requirement card: the files that mention its IDs, after a scan
 // on a requirement card's header: what the last scan found, in a few words; a click opens the list below
@@ -1245,7 +1288,7 @@ function testChip(r) {
   const sc = activeScan();
   if (!sc || !r.ids.length) return "";
   const c = SC.mentionChip(SC.mentionsOf(sc.byId, r.ids));
-  const why = c.tested ? `From the last code scan: the files that mention ${r.ids.join(" or ")}.` : SC.noTestHint(r.ids);
+  const why = c.tested ? `From the last code scan: the files that mention ${r.ids.join(" or ")}.` : SC.noTestHint(r.ids, scanRules());
   return `<button type="button" class="tchip ${c.tested ? "ok" : "none"}" data-mentions="${r.index}" title="${esc(why)} Click to list them.">${esc(c.label)}</button>`;
 }
 // opens the file list of one card and brings it into view
@@ -1260,7 +1303,7 @@ function codeMentions(r) {
   if (!sc || !r.ids.length) return "";
   const m = SC.mentionsOf(sc.byId, r.ids);
   // why a test the reader knows of is not counted: one line, the steps on a click
-  const hint = m.test ? "" : `<details class="tnote"><summary>Why no test?</summary><ul>${SC.testSteps(r.ids).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
+  const hint = m.test ? "" : `<details class="tnote"><summary>Why no test?</summary><ul>${SC.testSteps(r.ids, scanRules()).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
   if (!m.list.length) return `<div class="mentions none"><p>No test, code file or doc mentions ${esc(r.ids.join(" or "))}.</p>${hint}</div>`;
   // SC-22 one row per file, its lines below: the words without comment or string marks, each ID marked, the line itself on hover
   // the IDs marked; in Markdown also **bold** and `code`, all from text pieces, each escaped
@@ -1288,7 +1331,7 @@ function codeMentions(r) {
 }
 
 function reqCard(r) {
-  const touched = r.touchedBy.map((t) => `<a class="badge" data-go="/c/${enc(t.change)}">${t.kind || "changed"} by ${esc(t.change)}</a>`).join("");
+  const touched = r.touchedBy.map((t) => `<a class="badge" data-go="/c/${enc(t.change)}">${t.kind || "changed"} by ${esc(t.change)}${star(t.change)}</a>`).join("");
   return `<section class="req" id="r${r.index}" data-i="${r.index}">
     <header><span class="ids">${idTags(r.ids)}</span>
       <h3>${inline(r.name)}</h3>${kindChip(r.kind)}${testChip(r)}<span class="tools"><button class="mini" data-copy="${r.index}" title="Copy a link to this requirement">Copy link</button><button class="mini" data-print="${r.index}" title="Print this requirement (p)">Print</button><button class="mini" data-edit="${r.index}">Edit</button></span></header>
@@ -1630,9 +1673,32 @@ function moveRow(d) {
 function navToggle(on) {
   const open = on === undefined ? !document.body.classList.contains("navopen") : on;
   document.body.classList.toggle("navopen", open);
-  $("menu").setAttribute("aria-expanded", String(open));
+  menuState();
 }
-$("menu").onclick = () => navToggle();
+// on wide screens the same button narrows the sidebar to a rail of icons and counts, and back, remembered between visits;
+// [ does it from the keyboard. In the rail a section's icon opens the full menu at that section
+const NAV_RAIL_KEY = "sv-navrail";
+function navRail(on) {
+  const r = on === undefined ? !document.body.classList.contains("navrail") : on;
+  document.body.classList.toggle("navrail", r);
+  try { r ? localStorage.setItem(NAV_RAIL_KEY, "1") : localStorage.removeItem(NAV_RAIL_KEY); } catch {}
+  menuState();
+}
+function menuState() {
+  const b = $("menu"), cl = document.body.classList;
+  const m = L.menuButton({ narrow: narrow.matches, rail: cl.contains("navrail"), open: cl.contains("navopen") });
+  b.title = m.title; b.setAttribute("aria-label", m.label); b.setAttribute("aria-expanded", String(m.expanded));
+}
+function menuPress() { L.menuButton({ narrow: narrow.matches }).action === "slide" ? navToggle() : navRail(); }
+try { if (L.railSaved(localStorage.getItem(NAV_RAIL_KEY))) document.body.classList.add("navrail"); } catch {}
+narrow.addEventListener("change", menuState);
+menuState();
+$("tree").addEventListener("click", (e) => {
+  const sm = e.target.closest && e.target.closest("details.nsec > summary");
+  if (!sm || narrow.matches || !document.body.classList.contains("navrail")) return;
+  e.preventDefault(); sm.parentElement.open = true; navRail(false);
+});
+$("menu").onclick = menuPress;
 $("scrim").onclick = () => navToggle(false);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("navopen")) navToggle(false); });
 
@@ -1642,6 +1708,7 @@ const setToggle = (on) => {
   if (!box.hidden) {
     $("set-ids").value = settings.ids.join("\n"); $("set-later").value = settings.later;
     $("set-warn").checked = settings.warnMain; $("set-untraced").checked = settings.untraced; $("set-stale").value = settings.staleDays; $("set-code").value = settings.codeSearch || ""; $("set-adr").value = settings.adrDir || ""; $("set-err").textContent = "";
+    $("set-scantests").value = (settings.scanTests || []).join("\n"); $("set-scanskip").value = (settings.scanSkip || []).join("\n"); showTestRule();
     renderIdSuggestions();
     renderSettingsSources();
     checkRule();
@@ -1696,6 +1763,12 @@ $("set-idsugg").onclick = (e) => {
   renderIdSuggestions();
 };
 $("set-ids").addEventListener("input", renderIdSuggestions);
+// SC-23 the rule as it stands with the lines in the form, so the reader sees what an addition does before saving
+function showTestRule() {
+  const r = SC.scanRules($("set-scantests").value, $("set-scanskip").value);
+  $("set-testrule").textContent = SC.testRule(r);
+}
+$("set-scantests").addEventListener("input", showTestRule);
 // one tab of the dialog at a time
 function setTab(name) {
   document.querySelectorAll("#settabs [data-settab]").forEach((b) => { const on = b.dataset.settab === name; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
@@ -1738,7 +1811,7 @@ async function checkRule() {
   show(boxes[0], [group(["config.yaml"], { "config.yaml": cfg }, L.ID_RULE)]);
   show(boxes[1], [group(["config.yaml"], { "config.yaml": cfg }, L.AGENT_RULE), group(["AGENTS.md", "CLAUDE.md"], repo, L.AGENT_RULE)]);
 }
-$("set-reset").onclick = () => { const d = settingsDefaults(); $("set-ids").value = d.ids.join("\n"); $("set-later").value = d.later; $("set-warn").checked = d.warnMain; $("set-untraced").checked = d.untraced; $("set-stale").value = d.staleDays; $("set-adr").value = d.adrDir; renderIdSuggestions(); $("set-code").value = d.codeSearch; };
+$("set-reset").onclick = () => { const d = settingsDefaults(); $("set-ids").value = d.ids.join("\n"); $("set-later").value = d.later; $("set-warn").checked = d.warnMain; $("set-untraced").checked = d.untraced; $("set-stale").value = d.staleDays; $("set-adr").value = d.adrDir; renderIdSuggestions(); $("set-code").value = d.codeSearch; $("set-scantests").value = ""; $("set-scanskip").value = ""; showTestRule(); };
 $("set-save").onclick = () => {
   const ids = $("set-ids").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
   const later = $("set-later").value.trim();
@@ -1752,10 +1825,13 @@ $("set-save").onclick = () => {
   const codeSearch = $("set-code").value.trim();
   const codeChk = L.codeLinkCheck(codeSearch);   // RL-02
   if (!codeChk.ok) return fail("code", codeChk.error);
+  const rules = SC.scanRules($("set-scantests").value, $("set-scanskip").value);   // SC-23
+  if (rules.errors.length) return fail("code", rules.errors[0]);
   const srcErr = sourcesError();
   if (srcErr) return fail("sources", srcErr);
   if (!discardOk()) return;   // saving Settings redraws the page, which would drop an unsaved edit
-  settings = { ids, later, warnMain: $("set-warn").checked, untraced: $("set-untraced").checked, staleDays: stale, codeSearch, adrDir: adrChk.dir };
+  settings = { ids, later, warnMain: $("set-warn").checked, untraced: $("set-untraced").checked, staleDays: stale, codeSearch, adrDir: adrChk.dir,
+    scanTests: rules.tests.map((t) => t.src), scanSkip: rules.skip.map((x) => x.src) };
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   saveSettingsSources();
   applySettings();
@@ -1779,7 +1855,9 @@ document.addEventListener("keydown", (e) => {
     else if (e.key === "Escape" && t.id === "rqq") t.blur();
     return;
   }
-  if (e.ctrlKey || e.metaKey || e.altKey || !idx) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (L.isMenuKey(e, { dialog: !$("settings").hidden || !$("help").hidden || !$("palette").hidden })) { e.preventDefault(); menuPress(); return; }
+  if (!idx) return;
   if (!$("settings").hidden) return;
   if (!$("help").hidden) { if (e.key === "Escape" || e.key === "?") helpToggle(false); return; }
   if (!$("palette").hidden) return;

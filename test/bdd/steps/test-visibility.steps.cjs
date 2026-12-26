@@ -192,3 +192,63 @@ Then("line {int} of {string} in the mentions of {string} ends with {string}", as
   const t = (await lineOf(this, id, path, n).locator(".ml").innerText()).trim();
   assert.ok(t.endsWith(end), t);
 });
+Then("the card {string} is marked {string}", async function (id, kind) {
+  await this.eventually(async () => assert.equal((await card(this, id).locator("header .kind").innerText()).trim().toUpperCase(), kind));
+});
+const BAR = { green: "st-added", amber: "st-modified", red: "st-removed" };
+Then("the side list bar of {string} is {word} and says {string}", async function (key, color, t) {
+  await this.eventually(async () => {
+    const a = tocItem(this, key);
+    assert.ok((await a.getAttribute("class") || "").split(" ").includes(BAR[color]), await a.getAttribute("class"));
+    assert.equal((await a.getAttribute("title")).split("\n")[0], t);
+  });
+});
+Then("the side list bar of {string} is grey", async function (key) {
+  await this.eventually(async () => assert.ok(!/st-/.test(await tocItem(this, key).getAttribute("class") || "")));
+});
+Then("the side list tooltip of {string} says {string}", async function (key, t) {
+  await this.eventually(async () => assert.equal(await tocItem(this, key).getAttribute("title"), t.replace(/\\n/g, "\n")));
+});
+Then("the list beside the spec is {word}", async function (state) {
+  await this.page.waitForSelector("#reqlist");
+  await this.eventually(async () => assert.equal(await this.page.locator(".toc").isVisible(), state === "shown"));
+});
+// ---- tests per capability on the Dashboard
+const capRow = (w, name) => w.page.locator("#content .dcard .hrow", { has: w.page.locator(".hl", { hasText: new RegExp(`^${name}$`) }) }).first();
+const capCard = (w) => w.page.locator("#content .dcard", { has: w.page.locator("h2", { hasText: "Requirements per capability" }) });
+const part = (w, name, cls) => capRow(w, name).locator(`.seg.${cls}`);
+Then("the bar of {string} on the Dashboard is not split", async function (name) {
+  await this.eventually(async () => assert.equal(await capRow(this, name).locator(".hbar").count(), 1));
+  assert.equal(await capRow(this, name).locator(".seg").count(), 0);
+});
+Then("the bar of {string} on the Dashboard has {int} tested and {int} untested", async function (name, t, u) {
+  await this.eventually(async () => {
+    assert.equal(await part(this, name, "t-ok").evaluate((e) => Number(e.style.flexGrow || e.style.flex.split(" ")[0])), t);
+    assert.equal(await part(this, name, "t-none").evaluate((e) => Number(e.style.flexGrow || e.style.flex.split(" ")[0])), u);
+  });
+  assert.equal(await part(this, name, "t-noid").count(), 0);
+});
+Then("the bar of {string} on the Dashboard has {int} with no ID", async function (name, n) {
+  await this.eventually(async () => assert.equal(await part(this, name, "t-noid").evaluate((e) => Number(e.style.flexGrow || e.style.flex.split(" ")[0])), n));
+});
+Then("the {word} part of {string} explains {string} and {string}", async function (which, name, v, l) {
+  const p = part(this, name, which === "tested" ? "t-ok" : "t-none");
+  assert.equal(await p.getAttribute("data-tv"), v);
+  assert.equal(await p.getAttribute("data-tl"), l);
+});
+Then("the tested part is the colour of a green dot and the untested part the colour of an amber dot", async function () {
+  const colour = (sel) => this.page.evaluate((s) => { const e = document.createElement("i"); e.className = s; document.body.appendChild(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c; }, sel);
+  assert.equal(await capCard(this).locator(".seg.t-ok").first().evaluate((e) => getComputedStyle(e).backgroundColor), await colour("tdot ok"));
+  assert.equal(await capCard(this).locator(".seg.t-none").first().evaluate((e) => getComputedStyle(e).backgroundColor), await colour("tdot none"));
+});
+Then("the Dashboard legend for tests reads {string}", async function (t) {
+  await this.eventually(async () => assert.deepEqual((await capCard(this).locator(".legend span").allInnerTexts()).map((x) => x.trim()), t.split(", ")));
+});
+Then("the Requirements per capability table has the columns {string}", async function (cols) {
+  await this.eventually(async () => assert.deepEqual((await capCard(this).locator("table th").allTextContents()).map((x) => x.trim()), cols.split(", ")));
+});
+Then("the Requirements per capability table says {string}", async function (cells) {
+  const want = cells.split(", ");
+  const rows = await capCard(this).locator("table tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.cells].map((c) => c.textContent.trim())));
+  assert.ok(rows.some((r) => r.join("|") === want.join("|")), `no row ${want.join(" | ")} in ${rows.map((r) => r.join(" | ")).join(" / ")}`);
+});

@@ -76,3 +76,116 @@ Feature: ADR references, for teams that keep decision records
     When I go to "/c/expiring-links?tab=design"
     And I click the reference "ADR 0021"
     Then the page heading is "Requirements"
+
+  # ---- the Dashboard lists records cited but not written
+  Scenario: With ADR records off, the Dashboard says nothing about them
+    Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And I have opened the viewer
+    When I go to "/dashboard"
+    Then the Dashboard has no entry "Decision records cited but not written"
+
+  Scenario: With ADR records on but no ADR folder, the Dashboard says nothing about them
+    Given the ADR pattern is on
+    And I have opened the viewer
+    When I go to "/dashboard"
+    Then the Dashboard has no entry "Decision records cited but not written"
+
+  Scenario: The Dashboard lists a cited record with no file, as info, and names the change that cites it
+    Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021: Keep codes short\n"
+    And the ADR pattern is on
+    And I have opened the viewer
+    When I go to "/dashboard"
+    Then the Dashboard entry "Decision records cited but not written" is info and counts 1
+    And the entry lists "ADR 0099" with "cited by expiring-links · 1 file"
+    And the entry does not list "ADR 0021"
+    And the Health findings tile says "0"
+    When I click "ADR 0099" in the entry
+    Then I see "It may not be written yet: expiring-links is a change that mentions it."
+
+  Scenario: With every cited record written, the entry says none
+    Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And the folder "app" has the file "docs/adr/0099-later.md" saying "# ADR 0099\n"
+    And the ADR pattern is on
+    And I have opened the viewer
+    When I go to "/dashboard"
+    Then the Dashboard entry "Decision records cited but not written" says none
+
+  Scenario: Writing the record and reloading the folder takes it off the list
+    Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And the ADR pattern is on
+    And I have opened the viewer
+    When I go to "/dashboard"
+    Then the entry lists "ADR 0099" with "cited by expiring-links · 1 file"
+    When a new file "app/docs/adr/0099-later.md" says "# ADR 0099\n"
+    And I reload the folder
+    And I go to "/dashboard"
+    Then the Dashboard entry "Decision records cited but not written" says none
+
+  Scenario: The ADR folder setting decides where the records are looked for
+    Given the folder "app" has the file "decisions/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And the folder "app" has the file "decisions/0099-later.md" saying "# ADR 0099\n"
+    And the ADR pattern is on, with the ADR folder "decisions"
+    And I have opened the viewer
+    When I go to "/dashboard"
+    Then the Dashboard entry "Decision records cited but not written" says none
+
+  Scenario Outline: The entry fits a phone, a tablet and a laptop
+    Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And the ADR pattern is on
+    And I have opened the viewer
+    And the window is <width> pixels wide
+    When I go to "/dashboard"
+    And I open the Dashboard entry "Decision records cited but not written"
+    Then the entry lists "ADR 0099" with "cited by expiring-links · 1 file"
+    And the Dashboard entry "Decision records cited but not written" fits the window
+    And the page does not scroll sideways
+
+    Examples:
+      | width |
+      | 390   |
+      | 768   |
+      | 1440  |
+
+  # ---- the Decision records tile
+  Scenario: With ADR records off, there is no Decision records tile
+    Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And I have opened the viewer
+    When I go to "/dashboard"
+    Then the Dashboard has no tile "Decision records"
+
+  Scenario: The tile counts the records in the folder and the cited ones, and links to those not written
+    Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And the folder "app" has the file "docs/adr/0002-older.md" saying "# ADR 0002\n"
+    And the folder "app" has the file "docs/adr/README.md" saying "# Decision records\n"
+    And the ADR pattern is on
+    And I have opened the viewer
+    When I go to "/dashboard"
+    Then the tile "Decision records" says "2" and "2 cited · 1 not written"
+    When I click "1 not written" on the tile "Decision records"
+    Then the Dashboard entry "Decision records cited but not written" is open
+    And the entry lists "ADR 0099" with "cited by expiring-links · 1 file"
+
+  Scenario: With every cited record written, the tile says so
+    Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And the folder "app" has the file "docs/adr/0099-later.md" saying "# ADR 0099\n"
+    And the ADR pattern is on
+    And I have opened the viewer
+    When I go to "/dashboard"
+    Then the tile "Decision records" says "2" and "2 cited · all written"
+
+  Scenario Outline: The six tiles fit a phone, a tablet and a laptop
+    Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And the ADR pattern is on
+    And I have opened the viewer
+    And the window is <width> pixels wide
+    When I go to "/dashboard"
+    Then the tile "Decision records" says "1" and "2 cited · 1 not written"
+    And every Dashboard tile fits the window and shows its whole text
+    And the Dashboard tiles sit in <rows> rows
+    And the page does not scroll sideways
+
+    Examples:
+      | width | rows |
+      | 390   | 3    |
+      | 768   | 2    |
+      | 1440  | 1    |

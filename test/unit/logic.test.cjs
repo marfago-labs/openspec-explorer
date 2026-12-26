@@ -457,3 +457,153 @@ test("mdLinkParts reads a title and angle brackets, and leaves broken links as t
   assert.deepEqual(L.mdLinkParts("[a](<b.md>)", isId), [{ text: "a", target: "b.md", kind: "file" }]);
   for (const s of ["[a] (b.md)", "[a](b c.md)", "[](b.md)", "[a](", "a](b.md)"]) assert.ok(L.mdLinkParts(s, isId).every((p) => !p.kind), s);
 });
+
+// ---------- the menu on the left: slide-in on a narrow screen, rail of icons on a wide one ----------
+test("menuButton on a wide screen narrows the menu to a rail and widens it again", () => {
+  assert.deepEqual(L.menuButton({ rail: false }), { action: "rail", title: "Collapse the menu to icons — press [", label: "Collapse the menu", expanded: true });
+  assert.deepEqual(L.menuButton({ rail: true }), { action: "rail", title: "Expand the menu — press [", label: "Expand the menu", expanded: false });
+  assert.deepEqual(L.menuButton(), L.menuButton({ narrow: false, rail: false, open: false }), "the full menu on a wide screen by default");
+});
+
+test("menuButton on a narrow screen slides the menu in and out, whatever the rail setting", () => {
+  assert.deepEqual(L.menuButton({ narrow: true, open: false }), { action: "slide", title: "Menu", label: "Open the menu", expanded: false });
+  assert.deepEqual(L.menuButton({ narrow: true, open: true }), { action: "slide", title: "Close the menu", label: "Close the menu", expanded: true });
+  for (const open of [false, true]) assert.deepEqual(L.menuButton({ narrow: true, rail: true, open }), L.menuButton({ narrow: true, rail: false, open }), "the rail does not apply");
+});
+
+test("menuButton: the open state of the slide-in plays no part on a wide screen", () => {
+  for (const rail of [false, true]) assert.deepEqual(L.menuButton({ rail, open: true }), L.menuButton({ rail, open: false }));
+});
+
+test("isMenuKey takes a plain [ only, and never while typing or with a dialog open", () => {
+  assert.equal(L.isMenuKey({ key: "[" }), true);
+  for (const e of [{ key: "]" }, { key: "{" }, { key: "[", ctrlKey: true }, { key: "[", metaKey: true }, { key: "[", altKey: true }]) assert.equal(L.isMenuKey(e), false, JSON.stringify(e));
+  assert.equal(L.isMenuKey({ key: "[" }, { typing: true }), false);
+  assert.equal(L.isMenuKey({ key: "[" }, { dialog: true }), false);
+  assert.equal(L.isMenuKey(null), false);
+  assert.equal(L.isMenuKey(undefined, { typing: false }), false);
+});
+
+test("railSaved turns the rail on only for the saved value 1", () => {
+  assert.equal(L.railSaved("1"), true);
+  for (const v of [null, undefined, "", "0", "true", "yes", 1]) assert.equal(L.railSaved(v), false, String(v));
+});
+
+test("reqState: in a delta spec, what that spec does to the requirement", () => {
+  assert.deepEqual(L.reqState([], { scope: "flight", change: "c", kind: "ADDED" }), { state: "added", changes: ["c"], archived: false });
+  assert.deepEqual(L.reqState([], { scope: "flight", change: "c", kind: "REMOVED" }).state, "removed");
+  assert.deepEqual(L.reqState([], { scope: "archive", change: "old", kind: "MODIFIED" }).state, "modified");
+  assert.deepEqual(L.reqState([], null), { state: "", changes: [], archived: false });
+});
+
+test("reqState: in a main spec, what the active changes do to it; removed wins, other specs and IDs do not count", () => {
+  const main = { scope: "current", cap: "links", ids: ["LNK-01"], name: "A short link is created" };
+  const fl = (change, kind, more = {}) => ({ scope: "flight", change, cap: "links", kind, ids: ["LNK-01"], ...more });
+  assert.deepEqual(L.reqState([main], main), { state: "", changes: [], archived: false }, "untouched");
+  assert.deepEqual(L.reqState([main, fl("edit", "MODIFIED")], main), { state: "modified", changes: ["edit"], archived: false });
+  assert.deepEqual(L.reqState([main, fl("edit", "MODIFIED"), fl("drop-b", "REMOVED"), fl("drop-a", "REMOVED")], main), { state: "removed", changes: ["drop-a", "drop-b"], archived: false });
+  assert.deepEqual(L.reqState([main, fl("ren", "RENAMED"), fl("edit", "MODIFIED")], main).state, "modified");
+  assert.deepEqual(L.reqState([main, fl("other", "REMOVED", { cap: "accounts" }), fl("x", "REMOVED", { ids: ["LNK-02"] }), fl("add", "ADDED")], main).state, "", "another spec, another ID, or an addition in flight");
+  const noId = { scope: "current", cap: "links", ids: [], name: "Links expire" };
+  assert.deepEqual(L.reqState([fl("c", "REMOVED", { ids: [], name: " links expire " })], noId), { state: "removed", changes: ["c"], archived: false }, "by name when there is no ID");
+});
+
+test("reqState: with no active change on it, a main-spec requirement shows the latest archived change that touched it", () => {
+  const main = { scope: "current", cap: "links", ids: ["LNK-01"], name: "A short link is created" };
+  const ar = (change, kind) => ({ scope: "archive", change, cap: "links", kind, ids: ["LNK-01"] });
+  assert.deepEqual(L.reqState([ar("2026-01-02-add-links", "ADDED")], main), { state: "added", changes: ["2026-01-02-add-links"], archived: true });
+  assert.deepEqual(L.reqState([ar("2026-03-01-tweak", "MODIFIED"), ar("2026-01-02-add-links", "ADDED")], main), { state: "modified", changes: ["2026-03-01-tweak"], archived: true }, "the latest wins");
+  assert.deepEqual(L.reqState([ar("2026-01-02-add-links", "ADDED"), { scope: "flight", change: "edit", cap: "links", kind: "MODIFIED", ids: ["LNK-01"] }], main), { state: "modified", changes: ["edit"], archived: false }, "an active change comes first");
+  assert.deepEqual(L.reqState([ar("2026-01-02-old", "REMOVED")], main).state, "", "an archived removal says nothing of a requirement still here");
+});
+
+test("tocTip: the bar line says what the changes do to the requirement, and by which change", () => {
+  const st = (state, changes = [], archived = false) => ({ state, changes, archived });
+  const line = (...a) => L.tocTip(...a).split("\n")[0];
+  assert.equal(line(st("added", ["c"]), true, null), "Bar, green: added by this change");
+  assert.equal(line(st("modified", ["a", "b"]), false, null), "Bar, amber: modified by a, b");
+  assert.equal(line(st("removed", ["drop"]), false, null), "Bar, red: removed by drop");
+  assert.equal(line(st("renamed", ["r"]), true, null), "Bar, blue: renamed by this change");
+  assert.equal(line(st("added", ["2026-01-02-add"], true), false, null), "Bar, green: added by 2026-01-02-add (archived)");
+  assert.equal(line(st("added", ["2026-01-02-add"], true), true, null), "Bar, green: added by this change", "in a delta spec the change is this one");
+  for (const s of [st(""), st("unknown"), null, undefined]) assert.equal(line(s, false, null), "Bar, grey: no change kept here adds, modifies or removes it");
+});
+
+test("tocTip: the dot line counts the test files that mention it, and names the other files too", () => {
+  const dot = (m) => L.tocTip({ state: "" }, false, m).split("\n")[1];
+  assert.equal(dot({ test: 1, code: 0, docs: 0 }), "Dot, green: 1 test file mentions it (last code scan)");
+  assert.equal(dot({ test: 5, code: 3, docs: 0 }), "Dot, green: 5 test files mention it, and 3 code files (last code scan)");
+  assert.equal(dot({ test: 2, code: 1, docs: 2 }), "Dot, green: 2 test files mention it, and 1 code file and 2 docs (last code scan)");
+  assert.equal(dot({ test: 0, code: 0, docs: 0 }), "Dot, amber: no test file mentions it (last code scan)");
+  assert.equal(dot({ test: 0, code: 1, docs: 0 }), "Dot, amber: no test file mentions it; 1 code file does (last code scan)");
+  assert.equal(dot({ test: 0, code: 2, docs: 1 }), "Dot, amber: no test file mentions it; 2 code files and 1 doc do (last code scan)");
+  assert.equal(dot({ test: 0, code: 0, docs: 1 }), "Dot, amber: no test file mentions it; 1 doc does (last code scan)");
+  assert.equal(dot({}), "Dot, amber: no test file mentions it (last code scan)", "missing counts are none");
+  assert.equal(dot(null), "No dot: scan the code to see which requirements have tests");
+});
+
+test("tocTip is always two lines, the bar first", () => {
+  for (const m of [null, { test: 0 }, { test: 3, code: 1 }]) {
+    const t = L.tocTip({ state: "removed", changes: ["x"] }, false, m).split("\n");
+    assert.equal(t.length, 2); assert.match(t[0], /^Bar, red: /); assert.match(t[1], /^(Dot|No dot)/);
+  }
+});
+
+test("isFocus: only the change you focus on, and never with no focus or no name", () => {
+  assert.equal(L.isFocus("add-analytics", "add-analytics"), true);
+  assert.equal(L.isFocus("add-analytics", "expiring-links"), false);
+  assert.equal(L.isFocus("add-analytics", "add-analytics-2"), false, "a longer name is another change");
+  for (const [f, n] of [[null, "x"], [undefined, "x"], ["", "x"], ["x", ""], ["x", null], [null, null]]) assert.equal(L.isFocus(f, n), false, `${f} / ${n}`);
+});
+
+test("focusText puts the star before the focus in a plain-text list, and leaves other names alone", () => {
+  assert.equal(L.FOCUS_STAR, "★");
+  assert.equal(L.FOCUS_TIP, "Your focus");
+  assert.equal(L.focusText("add-analytics", "2026-12-17-add-analytics", "2026-12-17-add-analytics"), "★ add-analytics", "the label may be a short name");
+  assert.equal(L.focusText("expiring-links", "add-analytics", "expiring-links"), "expiring-links");
+  assert.equal(L.focusText("x", null, "x"), "x");
+  assert.equal(L.focusText(42, null, "x"), "42", "always a string");
+});
+
+// ---------- decision records cited but not written ----------
+test("adrOn: an ADR folder and an ID pattern that reads ADR 0001, the suggested one or the team's own", () => {
+  const ADR = P.SUGGESTED_IDS.find((x) => x.example.startsWith("ADR")).src;
+  assert.equal(L.adrOn([ADR], "docs/adr"), true);
+  assert.equal(L.adrOn(["[A-Z][A-Z0-9]{1,5}-\\d+", "ADR\\s\\d{4}"], "docs/adr"), true, "a pattern of their own");
+  assert.equal(L.adrOn(P.DEFAULTS.ids, "docs/adr"), false, "the built-in pattern does not read ADR 0001");
+  assert.equal(L.adrOn([ADR], ""), false, "no folder, no records");
+  assert.equal(L.adrOn(["(unclosed", ADR], "docs/adr"), true, "a broken pattern is skipped");
+  assert.equal(L.adrOn(null, "docs/adr"), false);
+});
+
+test("adrCited: every ADR the files cite, in any spelling, in number order, with the files and active changes", () => {
+  const c = L.adrCited([
+    ["changes/deploy/tasks.md", "- [ ] Write ADR 0025, see also ADR-3 and adr 25"],
+    ["changes/deploy/design.md", "Per ADR 25."],
+    ["specs/host/spec.md", "**Reason**: ADR 0025"],
+    ["changes/archive/2026-01-01-old/design.md", "ADR 0003 and ADR 0250, not ADR 25000"],
+    ["specs/x/spec.md", "No records here. ADRs in general, ADR folder."],
+  ]);
+  assert.deepEqual(c.map((x) => [x.n, x.label]), [[3, "ADR 0003"], [25, "ADR 0025"], [250, "ADR 0250"], [25000, "ADR 25000"]]);
+  assert.deepEqual(c[1].files, ["changes/deploy/design.md", "changes/deploy/tasks.md", "specs/host/spec.md"]);
+  assert.deepEqual(c[1].changes, ["deploy"], "an archived change or a main spec is not an active change");
+  assert.deepEqual(c[0].changes, ["deploy"]);
+  assert.deepEqual(c[2].changes, [], "cited only in the archive");
+  assert.deepEqual(L.adrCited([]), []);
+  assert.deepEqual(L.adrCited(null), []);
+});
+
+test("adrMissing: the cited records with no file of that number in the ADR folder", () => {
+  const cited = L.adrCited([["a.md", "ADR 0003, ADR 0025 and ADR 0230"]]);
+  assert.deepEqual(L.adrMissing(cited, ["0003-keep-it.md", "adr-0230-x.md", "README.md", "0025-x.txt"]).map((x) => x.label), ["ADR 0025"], "a .txt is not a record");
+  assert.deepEqual(L.adrMissing(cited, []).length, 3);
+  assert.deepEqual(L.adrMissing(cited, null).length, 3);
+  assert.deepEqual(L.adrMissing([], ["0001-x.md"]), []);
+});
+
+test("adrRecords: the numbers of the Markdown records in the ADR folder, each once, never a README or a template", () => {
+  assert.deepEqual(L.adrRecords(["0002-b.md", "0001-a.md", "README.md", "template.md", "adr-0003-c.md", "ADR_4.md", "0005.md", "0006-x.txt", "0001-again.md", "notes-0007.md"]), [1, 2, 3, 4, 5]);
+  assert.deepEqual(L.adrRecords([]), []);
+  assert.deepEqual(L.adrRecords(null), []);
+  for (const nm of ["0023-replace-the-contract.md", "adr-0023-x.md", "23.md"]) assert.equal(L.adrRecords([nm]).length === 1, L.isAdrFile(nm, 23), nm);
+});

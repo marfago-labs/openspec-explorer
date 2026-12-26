@@ -37,7 +37,7 @@ The screenshots use the made-up folder in `examples/openspec`.
 | ![Overview: capabilities, active changes and archived changes as cards](docs/screenshots/overview.png) | ![Dashboard: counts, charts and spec-health checks](docs/screenshots/dashboard.png) |
 | **Overview.** Recently edited files, changes that have gone quiet, and a card per capability and active change. | **Dashboard.** Counts, charts (each with a table view) and spec-health checks. |
 | ![The Focus page: the change you are working on, its next open tasks, its specs and requirements](docs/screenshots/focus.png) | ![Matrix: requirements as rows, changes as columns, each cell showing added, modified or removed](docs/screenshots/matrix.png) |
-| **Focus.** The change you are working on: next tasks (tick them to write `tasks.md`), its specs, overlap with other changes. The focus stays in the top bar on every page: its name opens Focus, and its switch narrows the sidebar, Requirements and Matrix to the change's specs. With no focus it says "No focus"; a click opens Focus to pick one. | **Matrix.** Requirements × changes: who added, modified or removed what, and which requirements several changes touch. |
+| **Focus.** The change you are working on: next tasks (tick them to write `tasks.md`), its specs, overlap with other changes. The focus stays in the top bar on every page: its name opens Focus, and its switch narrows the sidebar, Requirements and Matrix to the change's specs. With no focus it says "No focus"; a click opens Focus to pick one. The focus has a ★ wherever a change is named. | **Matrix.** Requirements × changes: who added, modified or removed what, and which requirements several changes touch. |
 | ![Pipeline: changes by stage, with the state of each spec they build](docs/screenshots/pipeline.png) | ![Timeline: changes as bars on a date axis, and a dated list](docs/screenshots/timeline.png) |
 | **Pipeline.** Changes by stage, with the state of each spec they build. | **Timeline.** One bar per change, from start to archive. |
 | ![Compare: two changes side by side](docs/screenshots/compare.png) | ![A change page: stage strip, specs in this change, and the requirements each adds or modifies](docs/screenshots/change.png) |
@@ -99,13 +99,13 @@ Keep the folder under version control and review the diff.
   - lists git branches that are not checked out in a folder.
 - The viewer reads folders, not git history, and never commits or merges.
 
-**Keyboard:** `Ctrl+K` jumps to anything, `/` searches, and `g` followed by a letter goes to a page. `j` / `k` move between requirements, `e` edits, `p` prints, `y` copies a link. Press `?` for the full list.
+**Keyboard:** `Ctrl+K` jumps to anything, `/` searches, and `g` followed by a letter goes to a page. `j` / `k` move between requirements, `e` edits, `p` prints, `y` copies a link, `[` collapses the menu on the left to icons and counts, or expands it (also the button at the top left; the choice is kept). Press `?` for the full list.
 
 **Settings** (⚙) are stored in this browser only, on one tab per topic:
 
 - **Requirement IDs**
   - **Requirement ID patterns:** one regular expression per line. Built in: IDs such as `REQ-12` or `LNK-03` (a capital-letter prefix, a dash and a number). An **Add** button each puts in two other styles some teams use: `ADR 0021` (architecture decision records) and `Matrix row 1-2`.
-  - **ADR folder:** with the ADR pattern on, a link such as `ADR 0021` that no requirement carries opens the record from this folder of the repository, read only (a file such as `0021-title.md`). Default `docs/adr`; empty opens nothing. When the record has no file yet, the page lists the openspec files that mention it, such as the change that plans it. ADRs are not part of OpenSpec.
+  - **ADR folder:** with the ADR pattern on, a link such as `ADR 0021` that no requirement carries opens the record from this folder of the repository, read only (a file such as `0021-title.md`). Default `docs/adr`; empty opens nothing. When the record has no file yet, the page lists the openspec files that mention it, such as the change that plans it. The Dashboard counts the records and the cited ones in a Decision records tile, and its Spec health lists every record cited but not written. ADRs are not part of OpenSpec.
 - **Code & AI agents**
   - **Code search link:** an `http:` or `https:` address with `{id}` in it, for example `https://example.com/search?q={id}`. It adds a search icon next to each ID. The viewer makes no request itself.
   - **Agent instructions:** the two lines that ask AI agents to give requirements IDs and to write them in tests and code, with Copy buttons (see [Tracing requirements to tests and code](#tracing-requirements-to-tests-and-code)).
@@ -149,11 +149,15 @@ The last scan of each source is kept in the browser, so it is still there after 
   - A doc is a file under `docs/`, or named `*.md` or `*.rst`.
   - A test is a file under `test/`, `tests/`, `__tests__/` or `spec/`, or named `test_*.py`, `*_test.*`, `*.test.*`, `*.spec.*`, `*Test.java` or `*.feature`.
   - Every other file is code.
+  - **Also count as tests** (Settings, Code tab) adds folders and file names, one per line: `e2e/` is a folder with that name anywhere, `/qa/` or `src/it/` a folder from the top only, and `*Tests.cs` a file name (`*` any text, `?` one character). These win over the docs rule.
 - **Skipped:**
   - the folders `.git`, `node_modules`, `.venv`, `venv`, `.nox`, `.tox`, `dist`, `build`, `target`, `coverage`, `htmlcov`, `cdk.out` and caches;
   - other OpenSpec folders, and subfolders with their own `.git`, such as submodules;
   - files over 1 MB, and binary files;
-  - entries in the root `.gitignore`, in the forms `name/`, `name`, `*.ext`, `/name/` and `/name` only.
+  - entries in the root `.gitignore`, in the forms `name/`, `name`, `*.ext`, `/name/` and `/name` only;
+  - the folders in **Skip when scanning** (Settings, Code tab), one per line: `generated` anywhere, `/generated` or `web/vendor` from the top only.
+
+  When either setting changes, the scan bar says the last scan is out of date until you scan again.
 - **Never opened:** `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`.
 - **Limits:** the scan stops after 20,000 files or 200 MB, and says which limit it hit.
 
