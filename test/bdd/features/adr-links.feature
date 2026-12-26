@@ -38,6 +38,21 @@ Feature: ADR references, for teams that keep decision records
     When I click the link or button "Requirements that mention ADR 0099"
     Then the page heading is "Requirements"
 
+  Scenario: An ADR with no file lists the change that mentions it, as one not written yet
+    Given the folder "app" has the file "openspec/changes/expiring-links/tasks.md" saying "## 1. Records\n\n- [ ] 1.1 Write ADR 0099 on link lifetimes in `docs/adr/`\n"
+    And the folder "app" has the file "openspec/changes/expiring-links/proposal.md" saying "## What changes\n\n- **New ADR 0099:** links expire.\n"
+    And the ADR pattern is on
+    And I have opened the viewer
+    When I go to "/c/expiring-links?tab=design"
+    And I click the reference "ADR 0099"
+    Then I see "It may not be written yet: expiring-links is a change that mentions it."
+    And I see "1.1 Write ADR 0099 on link lifetimes in docs/adr/"
+    And I see "New ADR 0099: links expire."
+    And I do not see "- [ ]"
+    And I do not see "**New"
+    When I click the link or button "changes/expiring-links/tasks.md"
+    Then I see "0 / 1 tasks done"
+
   Scenario: The ADR folder is a setting
     Given the folder "app" has the file "docs/decisions/0021-keep-codes-short.md" saying "# ADR 0021\n\nRecorded in decisions.\n"
     And the ADR pattern is on, with the ADR folder "docs/decisions"

@@ -93,3 +93,6 @@ Then(/^(\d+) tasks? (?:is|are) marked done and (\d+) (?:is|are) marked not done$
     assert.deepEqual(got, { ok: Number(done), bad: Number(open) });
   });
 });
+Then("no open check reads {string}", async function (label) {
+  assert.equal(await this.page.locator(".rdy li.bad").filter({ hasText: label }).count(), 0);
+});

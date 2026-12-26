@@ -36,6 +36,8 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 
 ### Fixed
 
+- An ADR with no file in the ADR folder now lists the openspec files that mention it, with the lines, and names the active change that plans it, so a record not written yet reads as such. Before, it said only that no file was found.
+- The archive checklist states the fact for a check that is open, such as "14 of 20 tasks still open" or "No tasks yet" (with whether `tasks.md` is missing or has no tasks written as `- [ ] …`), and shows the goal, such as "Every task is done", once it is met. Before, an open check showed its goal, and a change without tasks read "Every task is done" next to "Open".
 - A Markdown link, `[text](target)`, shows only its text: as the ID's own link when the text is an ID such as `ADR 0021`, as a link in a new tab for a web address, and otherwise as text with the target on hover. Before, the brackets and the target were shown.
 - A carriage return on its own inside a line counts as a line break, as in Markdown, both in the parser and on the page. A requirement title that holds one is no longer lost, and a task list shows every task it counts.
 - The All requirements count in the menu is the number of requirements the page lists: it follows the Current, In progress and Archived boxes and, scoped to a focus change, the specs that are shown, and the Specs section names the change's new specs, or says that the change names none.

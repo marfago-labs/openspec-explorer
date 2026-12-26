@@ -132,7 +132,7 @@ Feature: Edits are safe, and a folder cannot run script in the page
     And I have opened the viewer
     When I go to "/c/expiring-links?tab=overview"
     Then the spec "accounts" of the change is labelled "Planned"
-    And the check "Every spec named in the proposal is written" is open
+    And the check "1 spec named in the proposal is not written" is open
     And the current stage is "Implementing"
 
   Scenario: Two requirements with the same text but different scenarios are not called identical
