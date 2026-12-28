@@ -5,7 +5,7 @@ Feature: A footer on every screen
 
   Scenario: SF-01 The footer says the version and links to the licence, the source and where to report a problem
     When I open the viewer without picking a folder
-    Then the footer says "OpenSpec Explorer VERSION (local files) © 2026 Marco Fago · MIT licence · Source code · Report a problem"
+    Then the footer says "OpenSpec Explorer VERSION (local files) © 2026 Marco Fago MIT licence · Source code · Report a problem"
     And the footer links to "MIT licence" at "https://github.com/marfago-labs/openspec-explorer/blob/main/LICENSE"
     And the footer links to "Source code" at "https://github.com/marfago-labs/openspec-explorer"
     And the footer links to "Report a problem" at "https://github.com/marfago-labs/openspec-explorer/issues"
@@ -29,23 +29,53 @@ Feature: A footer on every screen
       | 768   | 1024   | the version and the links   | © 2026 Marco Fago  |
       | 430   | 930    | only the links              | © 2026 Marco Fago  |
       | 390   | 760    | only the links              | © 2026             |
-      | 320   | 640    | only the links              | © 2026             |
+      | 360   | 740    | only the links              | © 2026             |
+
+  Scenario: SF-02 On the narrowest phones the footer holds the links only
+    Given a browser window 320 pixels wide and 640 pixels tall
+    When I open the viewer without picking a folder
+    Then the footer is one line 28 pixels tall at the bottom of the window
+    And nothing in the footer spills out of it
+    And the footer shows only the links
+    And the footer shows no copyright
+
+  Scenario: SF-02 The copyright can be read whole by pointing at it
+    When I open the viewer without picking a folder
+    Then the footer's copyright reads "© 2026 Marco Fago" when pointed at
 
   # Fonts differ by system: Linux draws the same words wider than Windows. The words are drawn wider here on purpose
   Scenario Outline: SF-02 The footer still fits when its words are drawn wider, as on other systems, <width> wide
     Given a browser window <width> pixels wide and 800 pixels tall
     When I open the viewer without picking a folder
     And the footer's words are drawn wider, as some systems draw them
-    Then nothing in the footer spills out of it
+    Then nothing in the footer spills out of it, though the version and the copyright may be cut short
+    And the footer's links are shown whole
 
     Examples:
       | width |
       | 1280  |
+      | 900   |
       | 641   |
       | 640   |
       | 430   |
       | 419   |
+      | 360   |
       | 320   |
+
+  Scenario Outline: SF-02 On the hosted copy the footer still fits when its words are drawn wider, <width> wide
+    Given the hosted copy counts visits
+    And this copy was built from "def5678", 3 commits after the tag "vVERSION", on "2026-12-23"
+    And a browser window <width> pixels wide and 800 pixels tall
+    When I open the viewer without picking a folder
+    And the footer's words are drawn wider, as some systems draw them
+    Then nothing in the footer spills out of it, though the version and the copyright may be cut short
+    And the footer's links are shown whole
+
+    Examples:
+      | width |
+      | 1600  |
+      | 1024  |
+      | 641   |
 
   Scenario: SF-01 The footer stays with a folder open, below the page as it scrolls
     Given the example folder

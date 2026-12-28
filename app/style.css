@@ -246,16 +246,19 @@ ul.tasks.marked li.task:has(input:checked) { border-left-color: var(--ok-ink); }
 .verkind { margin-left: 8px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; display: inline-block; background: var(--warn-bg); color: var(--mod-ink); font-size: 12px; font-weight: 500; }
 .startver { margin-top: 4px; font-size: 12px; }
 /* SF-01 a narrow footer fixed at the bottom of every screen, as in a web console: the version, the visits notice of the
-   hosted copy, and the licence and links. One line that never wraps: the notice is cut short first (pointing at it shows
-   it whole), and on a phone only the links stay; the help dialog holds the version and the notice too */
+   hosted copy, the copyright, and the licence and links. One line that never wraps, whatever the fonts of the system:
+   the notice is cut short first, then the version and the copyright (pointing at one shows it whole); the links never
+   are. On a phone the version and the notice are left out; the help dialog holds them too */
 .appfoot { flex: none; display: flex; align-items: center; gap: 16px; height: 28px; padding: 0 16px; border-top: 1px solid var(--line); background: var(--bg-2); white-space: nowrap; overflow: hidden; }
 .appfoot p { margin: 0; font-size: 12px; line-height: 1; }
-.appfoot .startver { flex: none; }
-.appfoot .visits { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* hosted copy only: tools/add-analytics.mjs */
-.appfoot .startlinks { flex: none; margin-left: auto; }
-@media (max-width: 640px) { .appfoot .startver, .appfoot .visits { display: none; } .appfoot .startlinks { margin: 0 auto; } }
-@media (max-width: 359px) { .appfoot { padding: 0 8px; } .appfoot p { font-size: 11px; } }   /* the narrowest phones */
-@media (max-width: 419px) { .appfoot .holder { display: none; } }   /* SF-02 narrow phones: "© 2026" and the links. The whole line needs about 385px, 415px where fonts are drawn wider */
+.appfoot .startver, .appfoot .visits, .appfoot .copyright { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.appfoot .visits { flex-shrink: 100; }   /* hosted copy only: tools/add-analytics.mjs */
+.appfoot .copyright { margin-left: auto; }
+.appfoot .copyright::after { content: " ·"; }   /* SF-02 "© 2026 Marco Fago · MIT licence · …" */
+.appfoot .startlinks { flex: none; margin-left: -10px; }
+@media (max-width: 640px) { .appfoot { justify-content: safe center; } .appfoot .startver, .appfoot .visits { display: none; } .appfoot .copyright { margin-left: 0; } }
+@media (max-width: 419px) { .appfoot .holder { display: none; } }   /* SF-02 narrow phones: "© 2026" and the links */
+@media (max-width: 359px) { .appfoot { padding: 0 8px; } .appfoot p { font-size: 11px; } .appfoot .copyright { display: none; } }   /* the narrowest: the links only */
 .keys h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
 .keys p { margin: 3px 0; font-size: 14px; }
 #helpbtn { width: 34px; padding: 4px 0; justify-content: center; }

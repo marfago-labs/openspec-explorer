@@ -2033,7 +2033,9 @@ $("startver").textContent = `OpenSpec Explorer ${ver.label}` + (ver.kind === "pr
 $("startver").title = ver.detail;
 const linksHtml = (list) => list.map((l) => `<a data-link="${l.id}" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(" · ");
 $("applinks").innerHTML = linksHtml(L.projectLinks(typeof APP_VERSION === "string" ? APP_VERSION : "", typeof APP_BUILD === "object" ? APP_BUILD : null));
-$("startlinks").innerHTML = `<span class="copyright">© ${esc(L.COPYRIGHT.year)}<span class="holder"> ${esc(L.COPYRIGHT.holder)}</span></span> · ` + linksHtml(L.startLinks(typeof APP_VERSION === "string" ? APP_VERSION : "", typeof APP_BUILD === "object" ? APP_BUILD : null));   // SF-01
+$("copyright").innerHTML = `© ${esc(L.COPYRIGHT.year)}<span class="holder"> ${esc(L.COPYRIGHT.holder)}</span>`;   // SF-02
+$("copyright").title = `© ${L.COPYRIGHT.year} ${L.COPYRIGHT.holder}`;   // in full, when the line has cut it short
+$("startlinks").innerHTML = linksHtml(L.startLinks(typeof APP_VERSION === "string" ? APP_VERSION : "", typeof APP_BUILD === "object" ? APP_BUILD : null));   // SF-01
 if ($("visits")) $("visits").title = $("visits").textContent;   // the hosted copy's notice, cut short in the footer
 // A new version on the server: say so, and let the user reload when it suits them, so an open folder and unsaved edits
 // are never lost to an update. Checked every half hour while the tab is shown, and when it is shown again after ten

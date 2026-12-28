@@ -29,19 +29,34 @@ Then("the footer is one line {int} pixels tall at the bottom of the window", asy
   assert.ok(Math.abs(r.bottom - r.view) <= 1, `the footer ends at ${r.bottom}px, the window at ${r.view}px`);
   assert.ok(Math.abs(r.bottom - r.top - h) <= 1, `the footer is ${r.bottom - r.top}px tall`);
 });
-Then("nothing in the footer spills out of it", async function () {
-  const out = await this.page.evaluate(() => {
+// may: the boxes that can be cut short, with "…", when the line has no room; the visits notice always can
+const spills = (page, may) => page.evaluate((may) => {
     const f = document.getElementById("appfoot"), fb = f.getBoundingClientRect(), bad = [];
     if (f.scrollWidth > f.clientWidth + 1) bad.push(`the footer holds ${f.scrollWidth}px in ${f.clientWidth}px`);
     for (const p of f.children) {
       if (!p.offsetParent) continue;
       const b = p.getBoundingClientRect();
       if (b.left < fb.left - 1 || b.right > fb.right + 1 || b.top < fb.top - 1 || b.bottom > fb.bottom + 1) bad.push(`#${p.id} spills out`);
-      if (p.id !== "visits" && p.scrollWidth > p.clientWidth + 1) bad.push(`#${p.id} is cut short`);
+      if (!may.includes(p.id) && p.scrollWidth > p.clientWidth + 1) bad.push(`#${p.id} is cut short`);
     }
     return bad;
-  });
-  assert.deepEqual(out, []);
+}, may);
+Then("nothing in the footer spills out of it", async function () {
+  assert.deepEqual(await spills(this.page, ["visits"]), []);
+});
+Then("nothing in the footer spills out of it, though the version and the copyright may be cut short", async function () {
+  assert.deepEqual(await spills(this.page, ["visits", "startver", "copyright"]), []);
+});
+Then("the footer's links are shown whole", async function () {
+  const r = await this.page.evaluate(() => { const s = document.getElementById("startlinks"); return { shown: !!s.offsetParent, w: s.scrollWidth, c: s.clientWidth, n: s.querySelectorAll("a").length }; });
+  assert.ok(r.shown && r.n === 3, "the links are not all shown");
+  assert.ok(r.w <= r.c + 1, `the links need ${r.w}px and have ${r.c}px`);
+});
+Then("the footer shows no copyright", async function () {
+  assert.equal(await this.page.locator("#copyright").isVisible(), false);
+});
+Then("the footer's copyright reads {string} when pointed at", async function (t) {
+  assert.equal(await this.page.locator("#copyright").getAttribute("title"), t);
 });
 Then("the footer shows the version and the links", async function () {
   assert.equal(await this.page.locator("#startver").isVisible(), true, "no version");
@@ -57,7 +72,7 @@ Then("the page ends above the footer", async function () {
 });
 // SF-02 what the copyright shows at this width: the holder is left out on the narrowest phones
 Then("the footer's copyright reads {string}", async function (t) {
-  const c = this.page.locator("#appfoot .copyright");
+  const c = this.page.locator("#copyright");
   assert.equal(await c.count(), 1, "no copyright in the footer");
   assert.equal((await c.innerText()).replace(/\s+/g, " ").trim(), t);
 });
