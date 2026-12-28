@@ -121,3 +121,24 @@ Feature: SC-24 One Scan code, in the top bar
       | 1101  |
       | 1280  |
       | 1600  |
+
+  # Fonts differ by system: Linux draws the same words wider than Windows. The words are drawn wider here on purpose
+  Scenario Outline: Where the top bar is one row, it still fits when its words are drawn wider, as on other systems
+    Given a browser window <width> pixels wide
+    And I have opened the viewer
+    When I scan the code
+    And I go to "/dashboard"
+    And the top bar's words are drawn wider, as some systems draw them
+    Then nothing in the top bar spills out of it
+    And the page does not scroll sideways
+
+    Examples:
+      | width |
+      | 901   |
+      | 1024  |
+      | 1100  |
+      | 1101  |
+      | 1280  |
+      | 1440  |
+      | 1441  |
+      | 1600  |

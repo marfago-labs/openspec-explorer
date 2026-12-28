@@ -56,3 +56,17 @@ Then("the Scan code button sits inside the top bar", async function () {
   assert.ok(b.s.w > 20, `squeezed to ${b.s.w}px`);
   assert.ok(b.s.left >= b.h.left && b.s.right <= b.h.right && b.s.top >= b.h.top && b.s.bottom <= b.h.bottom, JSON.stringify(b));
 });
+
+// About 35px more over the whole top bar: more than the 17 to 21px by which Linux's fonts overflowed it in CI
+When("the top bar's words are drawn wider, as some systems draw them", async function () {
+  await this.page.addStyleTag({ content: "header, header * { letter-spacing: .04em !important; }" });
+  await this.page.waitForTimeout(100);
+});
+Then("nothing in the top bar spills out of it", async function () {
+  const out = await this.page.evaluate(() => {
+    const h = document.querySelector("header"), r = h.getBoundingClientRect();
+    return [...h.children].filter((k) => k.offsetParent !== null).filter((k) => { const b = k.getBoundingClientRect(); return b.right > r.right + 1 || b.left < r.left - 1 || b.top > r.top + 20; })
+      .map((k) => k.id || k.className);
+  });
+  assert.deepEqual(out, [], "these spill out of the top bar or drop below its row");
+});

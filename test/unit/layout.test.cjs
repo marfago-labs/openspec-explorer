@@ -209,3 +209,9 @@ test("PL-01 PL-02 PL-03 a Pipeline button is a real button that names what it op
   assert.ok(click.indexOf("[data-ptog]") > -1 && click.indexOf("[data-ptog]") < click.indexOf('t.closest("[data-go]")'), "a press opens a part of the card, never the change");
   assert.match(css, /\.ptog \{ display: inline-flex; align-items: center;/);
 });
+
+test("the one-row top bar uses short labels where it is tight, so wider fonts still fit", () => {
+  assert.match(css, /@media \(min-width: 901px\) and \(max-width: 1440px\) \{ #open \.lbl \{ display: none; \} #open \.lbl-s \{ display: inline; \} #searchbtn \{ min-width: 160px; \} \}/);
+  assert.match(css, /@media \(min-width: 901px\) and \(max-width: 1100px\) \{ #reload \.lbl, #searchbtn kbd \{ display: none; \} #searchbtn \{ min-width: 130px; \} \}/);
+  assert.match(html, /<button id="reload"[^>]*aria-label="Reload"/, "as an icon, Reload keeps its name for screen readers");
+});
