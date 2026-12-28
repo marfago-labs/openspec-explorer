@@ -518,10 +518,12 @@ function renderTree() {
   const fc = focusChange(), fs = focusScope();
   const specList = [...idx.caps.values()].filter((c) => !fs || fs.has(c.name));
   const activeList = active.filter((c) => !fs || c === fc);
+  // FR-01 the full count in the menu, the tasks left in the rail (style.css shows one of the two)
+  const focusBadge = (c) => { const f = L.focusTasks(c.tasks); return `<span class="nfull">${esc(f.full)}</span><span class="nrail">${esc(f.rail)}</span>`; };
   t.innerHTML =
     `<div class="tfilter">${icon("search")}<input id="tq" type="search" placeholder="Filter the menu…" aria-label="Filter the menu" autocomplete="off" value="${esc(treeQ)}"></div>` +
     `<div class="nviews">` +
-    a("/", "Overview", null, "home", "g o") + a("/focus", "Focus", fc ? `${fc.tasks.done}/${fc.tasks.total}` : null, "focus", "g f") +
+    a("/", "Overview", null, "home", "g o") + a("/focus", "Focus", fc ? focusBadge(fc) : null, "focus", "g f", fc ? `${L.focusTasks(fc.tasks).tip} in ${fc.name}` : "") +
     a("/dashboard", "Dashboard", null, "dashboard", "g d") + a("/pipeline", "Pipeline", active.length, "pipeline", "g p", `${active.length} active change${active.length === 1 ? "" : "s"}, archived not counted`) + a("/timeline", "Timeline", null, "timeline", "g t") +
     a("/compare", "Compare", null, "compare", "g c") + a("/matrix", "Matrix", null, "matrix", "g m") +
     (shownSources().length > 1 ? a("/branches", "Branches", shownSources().length - 1, "branches", "g b", "sources compared with the base, one row each") : "") +   // the base is not a row of its own

@@ -451,9 +451,11 @@ h2 + .specrows .srow { font-size: 14px; padding: 8px 0; }
 #menu .ic { width: 18px; height: 18px; }   /* the size of the rail's icons */
 #menu:hover { background: var(--hover); border-color: transparent; color: var(--ink); }
 #menu:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.n .nrail { display: none; }   /* FR-01 the rail's form of the Focus count (below) */
 /* the rail: the menu narrowed to its icons and counts (wide screens only; a narrow screen slides the full menu in) */
 @media (min-width: 901px) {
   body.navrail #tree { width: 62px; padding: 10px 5px; overflow-x: hidden; }
+  body.navrail #tree .n .nfull { display: none; } body.navrail #tree .n .nrail { display: inline; }   /* FR-01 the Focus count: tasks left */
   body.navrail #menu { margin-left: -3.5px; }   /* over the rail's icons */
   body.navrail #tree .tfilter, body.navrail #tree .lab, body.navrail #tree .chev, body.navrail #tree .hint, body.navrail #tree details > :not(summary) { display: none !important; }
   body.navrail #tree a, body.navrail #tree summary { position: relative; justify-content: center; height: 36px; padding: 0; margin: 0; overflow: visible; text-transform: none; letter-spacing: 0; }

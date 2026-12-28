@@ -173,12 +173,20 @@ Feature: A menu on the left that collapses to icons and counts
     Then the menu on the left is a rail of icons
     And the page does not scroll sideways
 
-  Scenario: The widest badge, the focus's tasks done, still fits in the rail
+  Scenario: FR-01 In the rail, the focus's badge is the tasks left, and fits
     When I go to "/focus"
     And I focus on "add-analytics"
     And I press the key "["
-    Then the "Focus" icon in the rail has the badge "3/5"
+    Then the "Focus" icon in the rail has the badge "2"
     And every badge in the rail stays inside it
+
+  Scenario: FR-01 In the full menu, the focus's badge is the tasks done of all, and says so when pointed at
+    When I go to "/focus"
+    And I focus on "add-analytics"
+    Then the "Focus" icon in the rail has the badge "3/5"
+    And the menu item "Focus" says "Focus: 3 of 5 tasks done in add-analytics (g f)" when pointed at
+    When I press the key "["
+    Then the menu item "Focus" says "Focus: 3 of 5 tasks done in add-analytics (g f)" when pointed at
 
   Scenario Outline: A card's tools show without hovering where they would otherwise leave an empty line
     Given the window is <width> pixels wide

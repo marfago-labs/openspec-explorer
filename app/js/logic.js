@@ -233,6 +233,12 @@
       { id: "issues", label: "Report a problem", url: REPO + "/issues" },
     ];
   }
+  // FR-01 the Focus count in the menu: "30/34" tasks done, and in the narrow rail the tasks left, "4", or "✓" when every
+  // task is done (a change with no task yet: "0"), so the badge stays one short figure like the others
+  function focusTasks(t) {
+    const done = t ? t.done : 0, total = t ? t.total : 0, left = total - done;
+    return { full: `${done}/${total}`, rail: total && !left ? "✓" : String(left), tip: `${done} of ${total} task${total === 1 ? "" : "s"} done` };
+  }
   // SF-02 the copyright line of the footer: the holder and year in LICENSE (a unit test keeps the two the same)
   const COPYRIGHT = { year: "2026", holder: "Marco Fago" };
   // SF-01 the links at the foot of the start screen: the licence of this very copy, its source, where to report a problem
@@ -397,6 +403,6 @@
     return out;
   }
 
-  const api = { NO_DOT, REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrHint, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, startLinks, COPYRIGHT, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, changeSummary, PIPE, cutAt, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  const api = { NO_DOT, REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrHint, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, startLinks, COPYRIGHT, focusTasks, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, changeSummary, PIPE, cutAt, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -354,6 +354,13 @@ test("RL-07 both lines can go into a YAML list as plain text: one line, no ': ',
     assert.ok(!/:$/.test(r));
   }
 });
+test("FR-01 focusTasks: done of all in the menu, the tasks left in the rail, a tick when all are done", () => {
+  assert.deepEqual(L.focusTasks({ done: 30, total: 34 }), { full: "30/34", rail: "4", tip: "30 of 34 tasks done" });
+  assert.deepEqual(L.focusTasks({ done: 120, total: 120 }), { full: "120/120", rail: "✓", tip: "120 of 120 tasks done" });
+  assert.deepEqual(L.focusTasks({ done: 0, total: 1 }), { full: "0/1", rail: "1", tip: "0 of 1 task done" });
+  assert.equal(L.focusTasks({ done: 0, total: 0 }).rail, "0", "no task yet is not all done");
+  assert.equal(L.focusTasks(null).full, "0/0");
+});
 test("RL-09 ruleFoundIn: the example ID in the line may be the team's own; every other word must match", () => {
   for (const [rule, own] of [[L.ID_RULE, "ABC-14"], [L.AGENT_RULE, "ABC-3"], [L.AGENT_RULE, "PAY-120"]]) {
     assert.ok(L.ruleFoundIn(rule.replace(/\bLNK-0\d\b/, own), rule), `${own} in place of the example`);
