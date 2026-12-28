@@ -90,11 +90,14 @@ const boxes = (page) => page.evaluate(() => {
   return { tour: r(document.getElementById("tour")), header: r(document.querySelector("header")), mark: document.querySelector(".tourmark") ? r(document.querySelector(".tourmark")) : null, w: innerWidth, h: innerHeight, sheet: document.getElementById("tour").classList.contains("sheet") };
 });
 Then("the tour box is beside the menu, under the top bar", async function () {
+  await this.page.waitForTimeout(150);
   await this.eventually(async () => {
     const b = await boxes(this.page);
     assert.ok(b.mark, "nothing is marked");
     assert.ok(b.tour.left >= b.mark.right, `the box starts at ${b.tour.left}, the entry ends at ${b.mark.right}`);
     assert.ok(b.tour.top >= b.header.bottom, `the box top ${b.tour.top} is over the top bar (${b.header.bottom})`);
+    assert.ok(!b.sheet && b.tour.right <= b.w, `the box sticks out: ${JSON.stringify(b.tour)} in ${b.w}`);
+    assert.ok(b.tour.width <= 362, `the box is ${b.tour.width}px wide, as if it were still a sheet`);
   });
 });
 Then("the tour box is a sheet at the foot of the window", async function () {

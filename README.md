@@ -39,7 +39,7 @@ The screenshots use the made-up folder in `examples/openspec`.
 | ![The Focus page: the change you are working on, its next open tasks, its specs and requirements](docs/screenshots/focus.png) | ![Matrix: requirements as rows, changes as columns, each cell showing added, modified or removed](docs/screenshots/matrix.png) |
 | **Focus.** The change you are working on: next tasks (tick them to write `tasks.md`), its specs, overlap with other changes. The focus stays in the top bar on every page: its name opens Focus, and its switch narrows the sidebar, Requirements and Matrix to the change's specs. With no focus it says "No focus"; a click opens Focus to pick one. The focus has a ★ wherever a change is named. | **Matrix.** Requirements × changes: who added, modified or removed what, and which requirements several changes touch. |
 | ![Pipeline: changes by stage, with the state of each spec they build](docs/screenshots/pipeline.png) | ![Timeline: changes as bars on a date axis, and a dated list](docs/screenshots/timeline.png) |
-| **Pipeline.** Changes by stage, with the state of each spec they build. | **Timeline.** One bar per change, from start to archive. |
+| **Pipeline.** Changes by stage, with the state of each spec they build. Archived changes fold to one line, and the newest 5 show. | **Timeline.** One bar per change, from start to archive. |
 | ![Compare: two changes side by side](docs/screenshots/compare.png) | ![A change page: stage strip, specs in this change, and the requirements each adds or modifies](docs/screenshots/change.png) |
 | **Compare.** Two changes side by side. | **A change.** Stage strip, archive-readiness checklist, and tabs for tasks, spec changes, design and files. |
 | ![A spec page with requirement cards and scenarios as GIVEN, WHEN, THEN columns](docs/screenshots/spec.png) | ![The edit form for one requirement: title, statement and scenarios, with a warning that this is a main spec](docs/screenshots/edit.png) |
@@ -104,8 +104,8 @@ Keep the folder under version control and review the diff.
 **Settings** (⚙) are stored in this browser only, on one tab per topic:
 
 - **Requirement IDs**
-  - **Requirement ID patterns:** one regular expression per line. Built in: IDs such as `REQ-12` or `LNK-03` (a capital-letter prefix, a dash and a number). An **Add** button each puts in two other styles some teams use: `ADR 0021` (architecture decision records) and `Matrix row 1-2`.
-  - **ADR folder:** with the ADR pattern on, a link such as `ADR 0021` that no requirement carries opens the record from this folder of the repository, read only (a file such as `0021-title.md`). Default `docs/adr`; empty opens nothing. When the record has no file yet, the page lists the openspec files that mention it, such as the change that plans it. The Dashboard counts the records and the cited ones in a Decision records tile, and its Spec health lists every record cited but not written. ADRs are not part of OpenSpec.
+  - **Requirement ID patterns:** one regular expression per line. Built in: IDs such as `REQ-12` or `LNK-03` (a capital-letter prefix, a dash and a number). An **Add** button puts in another style some teams use: `ADR 0021` (architecture decision records). Any other style can be typed in as a pattern, such as `Matrix rows? \d+` for `Matrix row 3`.
+  - **ADR folder:** with the ADR pattern on, a link such as `ADR 0021` that no requirement carries opens the record from this folder of the repository, read only (a file such as `0021-title.md`). Default `docs/adr`; empty opens nothing. When the record has no file yet, the page lists the openspec files that mention it, such as the change that plans it. The Dashboard counts the records and the cited ones in a Decision records tile, and its Spec health lists every record cited but not written. When the openspec folder cites ADRs but the ADR pattern is not in the list, the tile and this setting say so, and the tile's **Add the ADR pattern** link adds it. ADRs are not part of OpenSpec.
 - **Code & AI agents**
   - **Code search link:** an `http:` or `https:` address with `{id}` in it, for example `https://example.com/search?q={id}`. It adds a search icon next to each ID. The viewer makes no request itself.
   - **Agent instructions:** the two lines that ask AI agents to give requirements IDs and to write them in tests and code, with Copy buttons (see [Tracing requirements to tests and code](#tracing-requirements-to-tests-and-code)).
@@ -117,7 +117,7 @@ Keep the folder under version control and review the diff.
 
 ## Tracing requirements to tests and code
 
-**Scan code** (on All requirements and the Dashboard) lists, on each requirement card, the test files, code files and docs that mention its ID: a section each for tests, code and docs, with one row per file. Click a file to list every line that mentions the ID, with its number. The scan runs only when you press the button. It reads files only: it writes nothing, sends nothing and asks for no new permission.
+**Scan code**, in the top bar of every page, lists, on each requirement card, the test files, code files and docs that mention its ID: a section each for tests, code and docs, with one row per file. Click a file to list every line that mentions the ID, with its number. The scan runs only when you press the button. It reads files only: it writes nothing, sends nothing and asks for no new permission.
 
 After a scan:
 
@@ -157,7 +157,7 @@ The last scan of each source is kept in the browser, so it is still there after 
   - entries in the root `.gitignore`, in the forms `name/`, `name`, `*.ext`, `/name/` and `/name` only;
   - the folders in **Skip when scanning** (Settings, Code tab), one per line: `generated` anywhere, `/generated` or `web/vendor` from the top only.
 
-  When either setting changes, the scan bar says the last scan is out of date until you scan again.
+  When either setting changes, the scan bar says the last scan is out of date, and a dot on Scan code says so too, until you scan again.
 - **Never opened:** `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`.
 - **Limits:** the scan stops after 20,000 files or 200 MB, and says which limit it hit.
 

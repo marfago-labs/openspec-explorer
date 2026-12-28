@@ -39,13 +39,13 @@ Feature: Seeing which requirements have tests
     When I go to "/reqs"
     And I scan the code
     And I switch to the source "spec/shell"
-    Then the scan bar offers "Scan code"
+    Then the Scan code button says "Scan code"
     When I reload the page and pick the folder again
     And I switch to the source "spec/shell"
     And I go to "/reqs"
-    Then the scan bar offers "Scan code"
+    Then the Scan code button says "Scan code"
     When I switch to the source "main"
-    Then the scan bar offers "Scan again"
+    Then the Scan code button says "Scan again"
 
   Scenario: SC-15 A saved scan that cannot be read is ignored
     Given I have opened the viewer
@@ -54,7 +54,7 @@ Feature: Seeing which requirements have tests
     And the saved scan is damaged
     And I reload the folder
     And I go to "/reqs"
-    Then the scan bar offers "Scan code"
+    Then the Scan code button says "Scan code"
     And the All requirements table has no Test files column
 
   # ---- SC-16 the chip on the card
@@ -123,7 +123,7 @@ Feature: Seeing which requirements have tests
   Scenario: SC-19 The Dashboard tile says how to find out, then how many have a test
     Given I have opened the viewer
     When I go to "/dashboard"
-    Then the tile "With a test" says "–" and "Press Scan code above to see which requirements a test mentions."
+    Then the tile "With a test" says "–" and "Press Scan code at the top to see which requirements a test mentions."
     When I scan the code
     Then the tile "With a test" says "1 of 9" and "8 with no test"
     When I click "8 with no test" in the tile "With a test"
@@ -277,7 +277,7 @@ Feature: Seeing which requirements have tests
   Scenario: Before a code scan, a row's tooltip says what its bar means and that a scan shows the tests
     Given I have opened the viewer
     When I go to "/f/specs%2Flinks%2Fspec.md"
-    Then the side list tooltip of "LNK-04" says "Bar, green: added by 2026-12-03-add-links (archived)\nNo dot: scan the code to see which requirements have tests"
+    Then the side list tooltip of "LNK-04" says "Bar, green: added by 2026-12-03-add-links (archived)\nNo dot: Scan code, at the top, shows which tests mention each requirement"
     And the side list item "LNK-04" has no dot
 
   Scenario: After a code scan, a row's tooltip counts the test files that mention it, and the other files

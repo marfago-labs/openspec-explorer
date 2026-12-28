@@ -196,11 +196,15 @@ Then("the card {string} is marked {string}", async function (id, kind) {
   await this.eventually(async () => assert.equal((await card(this, id).locator("header .kind").innerText()).trim().toUpperCase(), kind));
 });
 const BAR = { green: "st-added", amber: "st-modified", red: "st-removed" };
+const INK = { green: "--ok-ink", amber: "--mod-ink", red: "--bad-ink" };
 Then("the side list bar of {string} is {word} and says {string}", async function (key, color, t) {
   await this.eventually(async () => {
     const a = tocItem(this, key);
     assert.ok((await a.getAttribute("class") || "").split(" ").includes(BAR[color]), await a.getAttribute("class"));
     assert.equal((await a.getAttribute("title")).split("\n")[0], t);
+    // and drawn in that colour: a class with no rule in the stylesheet would leave the bar grey
+    const got = await a.evaluate((el, v) => { const p = document.createElement("i"); p.style.color = `var(${v})`; document.body.appendChild(p); const want = getComputedStyle(p).color; p.remove(); return { bar: getComputedStyle(el).borderLeftColor, want }; }, INK[color]);
+    assert.equal(got.bar, got.want, `the ${color} bar is drawn ${got.bar}`);
   });
 });
 Then("the side list bar of {string} is grey", async function (key) {

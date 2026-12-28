@@ -17,6 +17,7 @@ const ICONS = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -446,8 +447,21 @@ async function adrList() {
 // For the Dashboard: the ADRs the openspec files cite that have no file yet, or undefined when ADR records are off
 function adrHealth() {
   if (adrList.names == null || adrList.key !== `${activeKey}|${adrDir()}|${settings.ids.join("\n")}`) return undefined;
-  const cited = L.adrCited([...files].map(([p, f]) => [p, f.text]));
+  const cited = adrCitedHere();
   return { dir: adrDir(), records: L.adrRecords(adrList.names).length, cited: cited.length, missing: L.adrMissing(cited, adrList.names) };
+}
+// AD-HINT for the Dashboard: ADR records are off, yet the openspec folder cites ADRs
+const adrCitedHere = () => L.adrCited([...files].map(([p, f]) => [p, f.text]));
+const adrHint = () => L.adrHint(settings.ids, adrDir(), adrCitedHere());
+// One click from the Dashboard: the suggested ADR pattern joins the ID patterns, saved as Settings would save it
+function addAdrPattern() {
+  const src = P.SUGGESTED_IDS[0].src;
+  if (settings.ids.includes(src) || !discardOk()) return;
+  settings = { ...settings, ids: [...settings.ids, src] };
+  if (!demo) localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));   // DM-03
+  applySettings();
+  if (idx) { rebuild(); render(); }
+  $("status").textContent = "ADR pattern added. Settings, Requirement IDs, can take it out again.";
 }
 async function viewAdr(ref) {
   const label = normRef(ref), here = location.hash;
@@ -968,25 +982,50 @@ function viewMatrix(params) {
   if ($("mcap")) { $("mcap").onchange = nav; $("mflt").onchange = nav; }
 }
 
+// PL-01 PL-02 PL-03 a button that shows or hides the part of a Pipeline card or lane it names (aria-controls); its label
+// says what a press does, "Show …" or "Hide …"
+const pipeToggle = (id, show, hide, cls = "") => `<button type="button" class="mini ptog ${cls}" data-ptog aria-expanded="false" aria-controls="${id}" data-show="${esc(show)}" data-hide="${esc(hide)}">${esc(show)}</button>`;
+function togglePipe(b) {
+  const el = $(b.getAttribute("aria-controls")); if (!el) return;
+  el.hidden = !el.hidden;
+  b.setAttribute("aria-expanded", String(!el.hidden));
+  b.textContent = el.hidden ? b.dataset.show : b.dataset.hide;
+}
 function viewPipeline() {
   const all = [...idx.changes.values()];
   const byStage = (id) => all.filter((c) => stageOf(c) === id);
-  const card = (c) => `<a class="card pc" data-go="/c/${enc(c.name)}"><h3>${esc(c.name)}${star(c.name)}</h3>
-    ${c.why ? `<p>${inline(trunc(c.why, 120), false)}</p>` : ""}
-    ${c.tasks.total ? `<div class="meta">${bar(c.tasks.done, c.tasks.total)} ${c.tasks.done}/${c.tasks.total} tasks</div>` : `<div class="meta">no tasks</div>`}
-    ${specRows(c, false)}
-    ${artifactStrip(c)}</a>`;
-  const LIMIT = 8;
+  let n = 0;
+  const tasks = (c) => c.tasks.total ? `<div class="meta">${bar(c.tasks.done, c.tasks.total)} ${c.tasks.done}/${c.tasks.total} tasks</div>` : `<div class="meta">no tasks</div>`;
+  const why = (c) => c.why ? `<p>${inline(trunc(c.why, 120), false)}</p>` : "";
+  // PL-03 an active card lists the first specs it touches; the rest are one press away
+  const specs = (c) => {
+    const k = L.cutAt(c.specs.length, L.PIPE.specs);
+    if (k === c.specs.length) return specRows(c, false);
+    const id = `pt-${++n}`, rest = c.specs.length - k;
+    return specRows({ ...c, specs: c.specs.slice(0, k), later: [] }, false) +
+      `<div id="${id}" class="pextra" hidden>${specRows({ ...c, specs: c.specs.slice(k), later: [] }, false)}</div>` +
+      specRows({ ...c, specs: [] }, false) +   // the "more to write" line stays in sight, after the specs
+      pipeToggle(id, `+${rest} more specs`, "Fewer specs");
+  };
+  const card = (c) => {
+    const head = `<h3>${esc(c.name)}${star(c.name)}</h3>`;
+    if (!c.archived) return `<a class="card pc" data-go="/c/${enc(c.name)}">${head}${why(c)}${tasks(c)}${specs(c)}${artifactStrip(c)}</a>`;
+    // PL-01 an archived card is done with: its name, its tasks and one line, the rest one press away
+    const id = `pt-${++n}`;
+    return `<a class="card pc parch" data-go="/c/${enc(c.name)}">${head}${tasks(c)}<p class="meta psum">${esc(L.changeSummary(c.specs))}</p>
+      <div id="${id}" class="pextra" hidden>${why(c)}${specRows(c, false)}${artifactStrip(c)}</div>${pipeToggle(id, "Show details", "Hide details")}</a>`;
+  };
   const nArch = all.filter((c) => c.archived).length, nAct = all.length - nArch;   // nAct is the menu's count
   setView(`<h1>Pipeline</h1>
     <p class="meta pipecount">${nAct} active change${nAct === 1 ? "" : "s"}, ${nArch} archived.</p>
     <p class="meta">Each OpenSpec change moves from proposal to archive. Stage is worked out from the tasks: nothing ticked is Proposed, some is Implementing, all is Ready to archive.</p>
     <div class="pipe">${STAGES.map((st) => {
       const cs = byStage(st.id).reverse();
-      const shown = st.id === "archived" ? cs.slice(0, LIMIT) : cs;
+      // PL-02 the archive shows its newest; the older ones are one press away, on this page
+      const k = st.id === "archived" ? L.cutAt(cs.length, L.PIPE.archived) : cs.length, id = `pt-${++n}`;
       return `<section class="lane ${st.id}"><h2><span class="ic">${st.icon}</span>${st.label} <span class="n">${cs.length}</span></h2><p class="hint">${st.help}</p>
-        ${shown.map(card).join("") || `<p class="none">Nothing here.</p>`}
-        ${cs.length > shown.length ? `<p class="hint">and ${cs.length - shown.length} older (see Archive in the sidebar)</p>` : ""}</section>`;
+        ${cs.slice(0, k).map(card).join("") || `<p class="none">Nothing here.</p>`}
+        ${k < cs.length ? `<div id="${id}" class="pextra" hidden>${cs.slice(k).map(card).join("")}</div>${pipeToggle(id, `Show ${cs.length - k} older`, "Show fewer", "plane")}` : ""}</section>`;
     }).join("")}</div>`);
 }
 
@@ -1019,6 +1058,7 @@ function render() {
   const { parts, params } = parseHash();
   renderTree();
   renderFocusChip();
+  renderScanButton();
   if (parts[0] === "reqs") viewReqs();
   else if (parts[0] === "pipeline") viewPipeline();
   else if (parts[0] === "timeline") viewTimeline();
@@ -1028,7 +1068,7 @@ function render() {
   else if (parts[0] === "focus") viewFocus(params);
   else if (parts[0] === "dashboard") {
     const here = location.hash, before = adrList.key;
-    setView(window.Dashboard.build(idx, { esc, enc, star, top: scanBar(), cfg: { ...settings, scan: activeScan(), scanRules: scanRules(), adr: adrHealth() } }));
+    setView(window.Dashboard.build(idx, { esc, enc, star, top: scanBar(), cfg: { ...settings, scan: activeScan(), scanRules: scanRules(), adr: adrHealth(), adrHint: adrHint() } }));
     adrList().then(() => { if (adrList.key !== before && location.hash === here) render(); });   // the ADR folder is read once, then the page is drawn again
   }
   else if (parts[0] === "c" && idx.changes.has(parts[1])) viewChange(idx.changes.get(parts[1]), params);
@@ -1175,7 +1215,7 @@ function viewFile(path, focus, mentions) {
         <div id="reqlist">${reqs.map(reqCard).join("")}</div>
         <p><button id="addreq">+ Add requirement</button></p>
       </div>
-      <aside class="toc"><b>${reqs.length} requirements</b>
+      <aside class="toc"><div class="tochead"><b>${reqs.length} requirements</b></div>
         ${reqs.map((r) => { const t = tocRow(r); return `<a data-jump="r${r.index}" class="${t.cls}" title="${esc(t.title)}">${t.dot}${r.ids.length ? `<span class="id">${esc(r.ids.join(" "))}</span> ` : ""}${esc(trunc(r.name, 60))}</a>`; }).join("")}
       </aside>
     </div>`, path);
@@ -1198,11 +1238,13 @@ function viewFile(path, focus, mentions) {
 // in the list beside a spec: the bar says what the changes do to the requirement (L.reqState: green added, amber modified,
 // red removed, blue renamed, grey untouched), the dot whether a test mentions it after a code scan (green yes, amber no);
 // the row's tooltip spells both out (L.tocTip)
+// SC-17 why a row has no dot: no ID to look for, no repository folder to scan, or no scan yet
 function tocRow(r) {
   const sc = activeScan(), m = sc && r.ids.length ? SC.mentionsOf(sc.byId, r.ids) : null, tested = m ? m.test > 0 : null;
+  const why = !r.ids.length ? "noid" : !(activeSrc() && activeSrc().parent) ? "nofolder" : "noscan";
   const st = L.reqState(idx.reqs, r), cls = { added: 1, modified: 1, removed: 1, renamed: 1 }[st.state] ? `st-${st.state}` : "";
   const dot = tested == null ? "" : `<i class="tdot ${tested ? "ok" : "none"}" role="img" aria-label="${tested ? "A test mentions it" : "No test mentions it"}"></i>`;
-  return { cls, title: L.tocTip(st, !!r.kind, m), dot };
+  return { cls, title: L.tocTip(st, !!r.kind, m, why), dot };
 }
 
 // scenarios as a list or as GIVEN/WHEN/THEN columns (remembered)
@@ -1254,11 +1296,39 @@ async function savedScans(dir, list) {
   for (const x of list) { const sc = SC.unpackScan(await idb.get(scanKey(dir, x))); if (sc) out.set(x.key, sc); }
   return out;
 }
+// SC-24 one Scan code, in the top bar, for every page. It says what the last scan was, and when there is nothing to scan
+// it stays in its place, switched off, and says why: a button that comes and goes is hard to find again.
+let scanning = false;
+function scanState() {
+  const x = activeSrc();
+  if (!x) return { shown: false };
+  if (!x.parent) return { shown: true, off: true, label: "Scan code", tip: "To scan the code, open the repository folder, or the folder above it, instead of the openspec folder." };
+  if (!scanIds().length) return { shown: true, off: true, label: "Scan code", tip: "No requirement here has an ID, so there is nothing to look for in the code." };
+  if (scanning) return { shown: true, busy: true, label: "Scanning…", tip: "Scanning the code…" };
+  const sc = scans.get(x.key);
+  if (!sc) return { shown: true, label: "Scan code", tip: `Find which tests, code and docs in ${scanPath(x)} mention each requirement ID. Reads only; nothing is written or sent.` };
+  const old = scanOld(sc);
+  const tip = `Scanned ${L.ago(sc.at, Date.now())}${sc.saved ? ", before the folder was last opened" : ""} · ${sc.files.toLocaleString("en")} files in ${scanPath(x)}${sc.stopped ? " · stopped at a limit" : ""}` +
+    (old ? "\nThe scan settings changed after this scan: scan again to count by them." : "\nScan again to see what changed since.");
+  return { shown: true, label: "Scan again", tip, old };
+}
+function renderScanButton() {
+  const b = $("scan"), s = scanState();
+  b.hidden = !s.shown;
+  if (!s.shown) return;
+  b.querySelector(".lbl").textContent = s.label;
+  b.title = s.tip;
+  b.setAttribute("aria-label", s.label + (s.old ? " (the scan settings changed)" : ""));
+  b.setAttribute("aria-disabled", s.off || s.busy ? "true" : "false");
+  b.classList.toggle("off", !!s.off);
+  b.querySelector(".scandot").hidden = !s.old;
+}
 async function runScan() {
   const x = activeSrc();
-  if (!x || !x.parent) return;   // SC-13 the folder that holds this source's openspec folder; none when the openspec folder itself was picked
+  if (!x || !x.parent || scanning) return;   // SC-13 the folder that holds this source's openspec folder; none when the openspec folder itself was picked
   const limits = window.__scanLimits || SC.LIMITS;   // tests shrink the limits; the app always uses SC.LIMITS
   await busy(true, "Scanning code ...");
+  scanning = true; renderScanButton();
   try {
     const res = await SC.scanTree(x.parent, { ids: scanIds(), limits, rules: scanRules(), onProgress: (n) => busy(true, `Scanning code: ${n} files`) });
     const sc = { ...res, at: Date.now(), limits };
@@ -1268,9 +1338,11 @@ async function runScan() {
     $("status").textContent = `Code scan failed: ${e.name}: ${e.message}`;
     console.error(e);
   } finally {
+    scanning = false;
     busy(false);
   }
   render();
+  renderScanButton();   // also before a folder's first page is drawn
 }
 // SC-08 SC-09 SC-13 the bar above All requirements and the Dashboard: what can be scanned, when it last ran, and any limit it hit
 function scanBar() {
@@ -1283,9 +1355,9 @@ function scanBar() {
   const stop = sc && sc.stopped ? `<span class="scanstop" role="status">Stopped at ${sc.stopped === "files" ? sc.limits.files.toLocaleString("en") + " files" : mb(sc.limits.bytes) + " read"}: the rest of the folder was not read.</span>` : "";
   const info = sc
     ? `<span class="meta">Scanned ${esc(L.ago(sc.at, Date.now()))}${sc.saved ? ", kept from before the folder was last opened: files changed since then are not shown until you scan again" : ""} · ${sc.files.toLocaleString("en")} files in <code>${esc(scanPath(x))}</code>${sc.skippedLarge ? ` · ${sc.skippedLarge} file${sc.skippedLarge === 1 ? "" : "s"} over 1 MB skipped` : ""}${sc.unreadable ? ` · ${sc.unreadable} file${sc.unreadable === 1 ? "" : "s"} could not be read` : ""}. A mention is not proof that a scenario is covered.</span>`
-    : `<span class="meta">Find which tests, code and docs in <code>${esc(scanPath(x))}</code> mention each requirement ID. Reads only; nothing is written or sent.</span>`;
+    : `<span class="meta">Press <b>Scan code</b> at the top to find which tests, code and docs in <code>${esc(scanPath(x))}</code> mention each requirement ID. Reads only; nothing is written or sent.</span>`;
   const old = scanOld(sc) ? `<span class="scanstop scanold" role="status">The scan settings changed after this scan: scan again to count by them.</span>` : "";
-  return `<div class="scanbar"><button type="button" data-scan>${sc ? "Scan again" : "Scan code"}</button>${info}${stop}${old}</div>`;
+  return `<div class="scanbar">${info}${stop}${old}</div>`;
 }
 // SC-10 on a requirement card: the files that mention its IDs, after a scan
 // on a requirement card's header: what the last scan found, in a few words; a click opens the list below
@@ -1472,7 +1544,13 @@ async function saveRaw() {
 document.addEventListener("click", (e) => {
   const t = e.target;
   if (t.closest("a.codelink")) return;   // RL-05 the search icon opens its own tab; it must not also open the row it sits in
-  if (t.closest("[data-scan]")) { runScan(); return; }
+  if (t.closest("[data-adron]")) { addAdrPattern(); return; }
+  if (t.closest("[data-scan]")) {   // switched off: say why where it can be read on a touch screen too
+    const s = scanState();
+    if (s.off) $("status").textContent = s.tip; else runScan();
+    return;
+  }
+  const pt = t.closest("[data-ptog]"); if (pt) { togglePipe(pt); return; }   // PL-01 PL-02 PL-03 opens a part of a card, never the change
   if (t.closest("[data-mentions]")) { showMentions(t.closest("[data-mentions]").dataset.mentions); return; }
   if (t.closest("[data-openchk]")) { const d = $("chk-" + t.closest("[data-openchk]").dataset.openchk); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } return; }
   const fm = t.closest("[data-fmode]"); if (fm) { setFocusMode(fm.dataset.fmode === "1"); return; }
@@ -1760,7 +1838,20 @@ function renderIdSuggestions() {
   const have = () => $("set-ids").value.split(/\r?\n/).map((s) => s.trim());
   $("set-idsugg").innerHTML = P.SUGGESTED_IDS.map((x, i) => have().includes(x.src) ? "" :
     `<button type="button" class="mini" data-idsugg="${i}" title="Add the pattern for ${esc(x.what)}">+ <code>${esc(x.example)}</code> ${esc(x.what)}</button>`).join("");
+  renderAdrNote();
 }
+// AD-HINT under the ADR folder, as the form stands: a folder set with no ID pattern that reads ADR numbers does nothing,
+// so say so, and what the openspec folder cites
+function renderAdrNote() {
+  const ids = $("set-ids").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const dir = L.adrDirCheck($("set-adr").value).dir;
+  const note = $("set-adrnote");
+  note.hidden = !dir || L.adrOn(ids, dir);
+  if (note.hidden) return;
+  const h = L.adrHint(ids, dir, adrCitedHere());
+  note.textContent = (h ? h.text : "ADR records are off: no ID pattern reads ADR numbers.") + " Press + ADR 0021 above to turn them on.";
+}
+$("set-adr").addEventListener("input", renderAdrNote);
 $("set-idsugg").onclick = (e) => {
   const b = e.target.closest("[data-idsugg]"); if (!b) return;
   const t = $("set-ids"), v = t.value.replace(/\s+$/, "");
@@ -2073,6 +2164,7 @@ function tourPlace() {
   const shown = mark && mark.offsetParent && !(narrow.matches && mark.closest("#tree")) ? mark : null;   // the slide-in menu is closed on a narrow screen
   if (shown) { shown.classList.add("tourmark"); if (shown.closest("#tree")) shown.scrollIntoView({ block: "nearest" }); }
   const r = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width, height: b.height }; };
+  box.classList.remove("sheet", "arrow", "arrowup");   // measured as a box: still a sheet from a narrow window, it would be the whole width
   const at = SpecTour.place(shown ? r(shown) : null, r(box), { width: innerWidth, height: innerHeight, top: document.querySelector("header").getBoundingClientRect().bottom }, narrow.matches);
   box.classList.toggle("sheet", !!at.sheet);
   box.classList.toggle("arrow", at.arrow === "left");

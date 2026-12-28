@@ -22,9 +22,9 @@ Given("the scan may read only {int} MB", async function (n) {
 
 // ----- actions
 When("I scan the code", async function () {
-  await this.page.locator("[data-scan]").first().click();
+  await this.page.locator("#scan").click();
   await this.page.locator("#busy").waitFor({ state: "hidden", timeout: 15000 }).catch(() => {});
-  await this.eventually(async () => assert.match(await this.page.locator(".scanbar").first().innerText(), /Scanned/));
+  await this.eventually(async () => assert.equal((await this.page.locator("#scan .lbl").innerText()).trim(), "Scan again"));
 });
 When("I reload the folder", async function () {
   await this.page.click("#reload");
@@ -38,14 +38,15 @@ When("I open the mentions of {string}", async function (id) {
 });
 
 // ----- scan bar
-Then("the scan bar offers {string}", async function (label) {
-  await this.eventually(async () => assert.equal((await this.page.locator(".scanbar [data-scan]").first().innerText()).trim(), label));
+Then("the Scan code button says {string}", async function (label) {
+  await this.eventually(async () => { assert.equal((await this.page.locator("#scan .lbl").textContent()).trim(), label); assert.equal(await this.page.locator("#scan").getAttribute("aria-disabled"), "false"); });
 });
 Then("the scan bar says {string}", async function (text) {
   await this.eventually(async () => assert.ok((await this.page.locator(".scanbar").first().innerText()).includes(text), await this.page.locator(".scanbar").first().innerText()));
 });
-Then("there is no Scan code button", async function () {
-  assert.equal(await this.page.locator("[data-scan]").count(), 0);
+Then("the Scan code button is off", async function () {
+  await this.eventually(async () => { assert.ok(await this.page.locator("#scan").isVisible()); assert.equal(await this.page.locator("#scan").getAttribute("aria-disabled"), "true"); });
+  assert.equal(await this.page.locator("#content [data-scan]").count(), 0, "no other Scan code on the page");
 });
 
 // ----- cards
@@ -141,8 +142,8 @@ When("I scan the code slowly and record the busy messages", async function () {
     const note = () => { const el = document.getElementById("busy"); if (el && !el.hidden) window.__busySeen.push(el.innerText); };
     new MutationObserver(note).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   });
-  await this.page.locator("[data-scan]").first().click();
-  await this.eventually(async () => assert.match(await this.page.locator(".scanbar").first().innerText(), /Scanned/), 20000);
+  await this.page.locator("#scan").click();
+  await this.eventually(async () => assert.equal((await this.page.locator("#scan .lbl").innerText()).trim(), "Scan again"), 20000);
   await this.page.evaluate(() => { window.__readDelay = 0; });
 });
 When("the disk refuses to list folders", async function () { await this.page.evaluate(() => { window.__listFail = "listing refused"; }); });
@@ -159,11 +160,11 @@ When("the disk refuses to read {string}", async function (p) {
   }, p);
 });
 When("I press Scan code", async function () {
-  await this.page.locator("[data-scan]").first().click();
+  await this.page.locator("#scan").click();
   await this.page.waitForTimeout(300);
 });
 When("I scan the code again", async function () {
-  await this.page.locator("[data-scan]").first().click();
+  await this.page.locator("#scan").click();
   await this.page.locator("#busy").waitFor({ state: "hidden", timeout: 15000 }).catch(() => {});
   await this.page.waitForTimeout(200);
 });

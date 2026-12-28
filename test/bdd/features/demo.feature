@@ -220,3 +220,21 @@ Feature: The demo of the hosted copy
       | width |
       | 901   |
       | 1280  |
+
+  Scenario Outline: The tour box comes back to its place after the window is resized
+    Given a browser window 1280 pixels wide
+    When I open the hosted copy
+    And I try the demo
+    And I move the tour on 2 steps
+    And the window is <first> pixels wide
+    And the window is <second> pixels wide
+    Then the tour shows step "3 of 13" titled "Pipeline"
+    And the tour box is <where>
+
+    Examples:
+      | first | second | where                                   |
+      | 600   | 1280   | beside the menu, under the top bar      |
+      | 390   | 1000   | beside the menu, under the top bar      |
+      | 1000  | 1280   | beside the menu, under the top bar      |
+      | 1280  | 600    | a sheet at the foot of the window       |
+      | 600   | 390    | a sheet at the foot of the window       |

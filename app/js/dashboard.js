@@ -101,15 +101,16 @@
   function testTile(idx, scan, tile) {
     const t = testStats(idx, scan);
     if (!t.withId) return tile("With a test", "–", "No requirement in the main specs has an ID to look for.");
-    if (!t.scanned) return tile("With a test", "–", `Press <b>Scan code</b> above to see which requirements a test mentions.`);
+    if (!t.scanned) return tile("With a test", "–", `Press <b>Scan code</b> at the top to see which requirements a test mentions.`);
     const n = t.untested.length;
     return tile("With a test", `${t.tested} of ${t.withId}`, n ? `<a data-openchk="no-test">${n} with no test</a>` : "every one with an ID");
   }
 
   // The tile for a team that keeps ADRs: the records in the ADR folder, how many the openspec folder cites, and whether
-  // each cited one is written; a link to the Spec health entry when some are not. Nothing when ADR records are off
-  function adrTile(adr, tile) {
-    if (!adr) return "";
+  // each cited one is written; a link to the Spec health entry when some are not. Nothing when ADR records are off, unless
+  // the openspec folder cites ADRs (AD-HINT): then it says so, with a link that adds the ADR pattern
+  function adrTile(adr, tile, hint) {
+    if (!adr) return hint ? tile("Decision records", "–", `${hint.text} <a data-adron>Add the ADR pattern</a>`) : "";
     const n = adr.missing.length;
     if (!adr.cited) return tile("Decision records", adr.records, "none cited");
     return tile("Decision records", adr.records, `${adr.cited} cited · ${n ? `<a data-openchk="adr-missing">${n} not written</a>` : "all written"}`);
@@ -177,7 +178,7 @@
       ${tile("Active changes", s.active.length, `${s.tasks[0]} of ${s.tasks[1]} tasks done`)}
       ${tile("Health findings", issues, issues ? "critical and warning checks" : "all checks pass")}
       ${testTile(idx, h.cfg && h.cfg.scan, tile)}
-      ${adrTile(h.cfg && h.cfg.adr, tile)}
+      ${adrTile(h.cfg && h.cfg.adr, tile, h.cfg && h.cfg.adrHint)}
     </div>
     <div class="dgrid">
       <section class="dcard"><h2>Requirements per capability</h2>${capLegend}${capBars}

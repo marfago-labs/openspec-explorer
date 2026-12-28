@@ -23,6 +23,18 @@
   // a spec drafted inside a change whose tasks are all done is waiting to be merged, not still being written
   const specKey = (c, s) => (s.state === "drafting" && stageOf(c) === "ready" ? "ready" : s.state);
   const specCounts = (x) => [x.added && `${x.added} added`, x.modified && `${x.modified} modified`, x.removed && `${x.removed} removed`].filter(Boolean).join(", ");
+  // PL-01 a collapsed Pipeline card's one line: how many specs the change touches and what it did to their requirements
+  function changeSummary(specs) {
+    const n = (specs || []).length;
+    if (!n) return "no spec";
+    const sum = (k) => specs.reduce((a, s) => a + (s[k] || 0), 0);
+    const c = specCounts({ added: sum("added"), modified: sum("modified"), removed: sum("removed") });
+    return `${n} spec${n === 1 ? "" : "s"}${c ? " · " + c : ""}`;
+  }
+  // PL-02 PL-03 how much of a Pipeline lane or card shows before its "Show more" button: the rest is one press away.
+  // Cut only when at least two would be hidden, so a button never stands in for a single card or spec
+  const PIPE = { archived: 5, specs: 3 };
+  const cutAt = (n, most) => (n > most + 1 ? most : n);
 
   const shortNameOf = (n) => n.replace(/^\d{4}-\d\d-\d\d-/, "");
   const shortName = (c) => (c.archived ? shortNameOf(c.name) : c.name);
@@ -243,11 +255,17 @@
   // is in a delta spec (its change is "this change"); m: the files that mention the requirement in the last code scan, as
   // counts { test, code, docs }, or null when there is no scan or the requirement has no ID to look for
   const BAR = { added: ["green", "added"], modified: ["amber", "modified"], removed: ["red", "removed"], renamed: ["blue", "renamed"] };
-  function tocTip(st, inDelta, m) {
+  // Why a row has no dot, when it has none: no code scan yet, no ID to look for, or no repository folder to scan
+  const NO_DOT = {
+    noscan: "No dot: Scan code, at the top, shows which tests mention each requirement",
+    noid: "No dot: it has no ID, so the code scan cannot look for it",
+    nofolder: "No dot: to see which tests mention it, open the repository folder instead of the openspec folder",
+  };
+  function tocTip(st, inDelta, m, why = "noscan") {
     const b = BAR[st && st.state];
     const bar = !b ? "Bar, grey: no change kept here adds, modifies or removes it"
       : `Bar, ${b[0]}: ${b[1]} by ${inDelta ? "this change" : `${st.changes.join(", ")}${st.archived ? " (archived)" : ""}`}`;
-    if (!m) return bar + "\nNo dot: scan the code to see which requirements have tests";
+    if (!m) return bar + "\n" + (NO_DOT[why] || NO_DOT.noscan);
     const n = (c, one, many) => `${c} ${c === 1 ? one : many}`;
     const test = Math.max(0, m.test | 0), code = Math.max(0, m.code | 0), docs = Math.max(0, m.docs | 0);
     const others = [code ? n(code, "code file", "code files") : "", docs ? n(docs, "doc", "docs") : ""].filter(Boolean).join(" and ");
@@ -302,6 +320,14 @@
     if (!dir) return false;
     return (patterns || []).some((p) => { try { return new RegExp(`^(?:${p})$`).test("ADR 0001"); } catch { return false; } });
   }
+  // AD-HINT ADR records are off but the openspec files cite ADRs and an ADR folder is set: what to say, so the team is told
+  // instead of seeing nothing. null when they are on, when the ADR folder is empty (no records wanted) or nothing cites one.
+  // cited: adrCited's list, which reads "ADR 0021" whatever the ID patterns are
+  function adrHint(patterns, dir, cited) {
+    if (!dir || adrOn(patterns, dir) || !(cited && cited.length)) return null;
+    const n = cited.length, first = cited[0].label;
+    return { count: n, first, text: `The openspec folder cites ${n === 1 ? first : `${first} and ${n - 1} more`}, but ADR records are off: no ID pattern reads ADR numbers.` };
+  }
   // Every ADR the openspec files cite, in number order: how it is written (ADR 0025), the files that cite it, and the
   // active changes among them. entries: [path, text] pairs
   function adrCited(entries) {
@@ -347,6 +373,6 @@
     return out;
   }
 
-  const api = { REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  const api = { NO_DOT, REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrHint, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, changeSummary, PIPE, cutAt, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

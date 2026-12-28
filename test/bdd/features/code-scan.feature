@@ -13,7 +13,7 @@ Feature: Code scan (requirement-scan)
   Scenario: SC-09 Nothing is scanned until asked
     Given I have opened the viewer
     When I go to "/reqs"
-    Then the scan bar offers "Scan code"
+    Then the Scan code button says "Scan code"
     And the All requirements table has no Test files column
     When I go to "/f/specs%2Flinks%2Fspec.md"
     Then no requirement card shows code mentions
@@ -49,7 +49,7 @@ Feature: Code scan (requirement-scan)
     When I go to "/reqs"
     And I scan the code
     Then the scan bar says "Scanned just now"
-    And the scan bar offers "Scan again"
+    And the Scan code button says "Scan again"
 
   Scenario: SC-08 A scan that hits the file limit says so
     Given the scan may read only 2 files
@@ -73,7 +73,7 @@ Feature: Code scan (requirement-scan)
     And I have opened the viewer
     When I go to "/reqs"
     Then the scan bar says "pick the repository folder, or the folder above it"
-    And there is no Scan code button
+    And the Scan code button is off
 
   Scenario: SC-02 SC-14 The scan writes nothing and never opens likely secrets
     Given the folder "app" has the file ".env" saying "TOKEN=LNK-01"
@@ -108,7 +108,7 @@ Feature: Code scan (requirement-scan)
     And the card of "LNK-01" says "No test, code file or doc mentions LNK-01."
     When I switch to the source "main"
     And I go to "/reqs"
-    Then the scan bar offers "Scan code"
+    Then the Scan code button says "Scan code"
     When I go to "/f/specs%2Flinks%2Fspec.md"
     Then no requirement card shows code mentions
 
@@ -126,7 +126,7 @@ Feature: Code scan (requirement-scan)
     And I scan the code
     And I reload the folder
     And I go to "/reqs"
-    Then the scan bar offers "Scan again"
+    Then the Scan code button says "Scan again"
     And the scan bar says "kept from before the folder was last opened"
 
   Scenario: SC-10 A mention line cannot inject markup

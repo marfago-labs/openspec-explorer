@@ -77,10 +77,10 @@ Then("the Settings dialog does not scroll sideways", async function () {
 });
 Then("the out-of-date notice sits on its own line inside the scan bar", async function () {
   const r = await this.page.evaluate(() => {
-    const bar = document.querySelector(".scanbar"), n = bar.querySelector(".scanold"), btn = bar.querySelector("[data-scan]");
+    const bar = document.querySelector(".scanbar"), n = bar.querySelector(".scanold"), btn = bar.querySelector(".meta");
     const a = bar.getBoundingClientRect(), b = n.getBoundingClientRect(), c = btn.getBoundingClientRect();
     return { barL: a.left, barR: a.right, l: b.left, r: b.right, top: b.top, btnBottom: c.bottom };
   });
   assert.ok(r.l >= r.barL - 1 && r.r <= r.barR + 1, `the notice stays inside the bar (${r.l}..${r.r} in ${r.barL}..${r.barR})`);
-  assert.ok(r.top >= r.btnBottom - 1, "the notice is below the button, on a line of its own");
+  assert.ok(r.top >= r.btnBottom - 1, "the notice is below the scan's facts, on a line of its own");
 });

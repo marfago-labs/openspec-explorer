@@ -539,7 +539,18 @@ test("tocTip: the dot line counts the test files that mention it, and names the 
   assert.equal(dot({ test: 0, code: 2, docs: 1 }), "Dot, amber: no test file mentions it; 2 code files and 1 doc do (last code scan)");
   assert.equal(dot({ test: 0, code: 0, docs: 1 }), "Dot, amber: no test file mentions it; 1 doc does (last code scan)");
   assert.equal(dot({}), "Dot, amber: no test file mentions it (last code scan)", "missing counts are none");
-  assert.equal(dot(null), "No dot: scan the code to see which requirements have tests");
+  assert.equal(dot(null), "No dot: Scan code, at the top, shows which tests mention each requirement");
+});
+
+test("SC-17 SC-24 tocTip: with no dot, the reason, and where to act: the one Scan code, at the top, not a page elsewhere", () => {
+  const why = (w) => L.tocTip({ state: "" }, false, null, w).split("\n")[1];
+  assert.equal(why("noscan"), L.NO_DOT.noscan);
+  assert.match(why("noscan"), /Scan code, at the top,/);
+  assert.equal(why("noid"), "No dot: it has no ID, so the code scan cannot look for it");
+  assert.equal(why("nofolder"), "No dot: to see which tests mention it, open the repository folder instead of the openspec folder");
+  assert.equal(why("other"), L.NO_DOT.noscan, "an unknown reason falls back to the scan");
+  assert.match(L.tocTip({ state: "" }, false, { test: 1 }, "noid"), /Dot, green/, "a scan result wins over any reason");
+  for (const t of Object.values(L.NO_DOT)) assert.doesNotMatch(t, /Dashboard/, "never sends the reader to another page");
 });
 
 test("tocTip is always two lines, the bar first", () => {
@@ -574,6 +585,40 @@ test("adrOn: an ADR folder and an ID pattern that reads ADR 0001, the suggested 
   assert.equal(L.adrOn([ADR], ""), false, "no folder, no records");
   assert.equal(L.adrOn(["(unclosed", ADR], "docs/adr"), true, "a broken pattern is skipped");
   assert.equal(L.adrOn(null, "docs/adr"), false);
+});
+
+test("changeSummary: PL-01 a folded Pipeline card's one line, the specs and what was done to their requirements", () => {
+  assert.equal(L.changeSummary([{ name: "a", added: 2, modified: 6, removed: 0 }, { name: "b", removed: 2 }, { name: "c" }]), "3 specs · 2 added, 6 modified, 2 removed");
+  assert.equal(L.changeSummary([{ name: "a", added: 1 }]), "1 spec · 1 added");
+  assert.equal(L.changeSummary([{ name: "a" }]), "1 spec", "a spec with nothing counted yet");
+  assert.equal(L.changeSummary([]), "no spec");
+  assert.equal(L.changeSummary(undefined), "no spec");
+});
+
+test("cutAt: PL-02 PL-03 how many show before the button; never a button for one left over", () => {
+  assert.deepEqual(L.PIPE, { archived: 5, specs: 3 });
+  assert.equal(L.cutAt(9, 5), 5);
+  assert.equal(L.cutAt(7, 5), 5, "two hidden");
+  assert.equal(L.cutAt(6, 5), 6, "one would be hidden: all show");
+  assert.equal(L.cutAt(5, 5), 5);
+  assert.equal(L.cutAt(0, 5), 0);
+  assert.equal(L.cutAt(5, 3), 3);
+  assert.equal(L.cutAt(4, 3), 4);
+});
+
+test("adrHint: AD-HINT ADR records off, an ADR folder set and ADRs cited: what to say; otherwise nothing", () => {
+  const ADR = P.SUGGESTED_IDS.find((x) => x.example.startsWith("ADR")).src;
+  const cited = L.adrCited([["changes/a/design.md", "ADR 0021 and ADR 99"]]);
+  const h = L.adrHint(P.DEFAULTS.ids, "docs/adr", cited);
+  assert.deepEqual({ count: h.count, first: h.first }, { count: 2, first: "ADR 0021" });
+  assert.equal(h.text, "The openspec folder cites ADR 0021 and 1 more, but ADR records are off: no ID pattern reads ADR numbers.");
+  assert.equal(L.adrHint(P.DEFAULTS.ids, "docs/adr", cited.slice(0, 1)).text, "The openspec folder cites ADR 0021, but ADR records are off: no ID pattern reads ADR numbers.", "one is named on its own");
+  assert.equal(L.adrHint([...P.DEFAULTS.ids, ADR], "docs/adr", cited), null, "records on: the tile counts them instead");
+  assert.equal(L.adrHint(["ADR\\s\\d{4}"], "docs/adr", cited), null, "a pattern of the team's own turns them on too");
+  assert.equal(L.adrHint(P.DEFAULTS.ids, "", cited), null, "an empty ADR folder: no records wanted");
+  assert.equal(L.adrHint(P.DEFAULTS.ids, "docs/adr", []), null, "nothing cited");
+  assert.equal(L.adrHint(P.DEFAULTS.ids, "docs/adr", null), null);
+  assert.equal(L.adrHint(null, "docs/adr", cited).count, 2, "no patterns at all");
 });
 
 test("adrCited: every ADR the files cite, in any spelling, in number order, with the files and active changes", () => {

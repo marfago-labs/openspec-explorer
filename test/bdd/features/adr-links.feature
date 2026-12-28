@@ -147,8 +147,9 @@ Feature: ADR references, for teams that keep decision records
       | 1440  |
 
   # ---- the Decision records tile
-  Scenario: With ADR records off, there is no Decision records tile
+  Scenario: With ADR records off and the ADR folder setting empty, there is no Decision records tile
     Given the folder "app" has the file "docs/adr/0021-keep-codes-short.md" saying "# ADR 0021\n"
+    And the ADR folder setting is empty
     And I have opened the viewer
     When I go to "/dashboard"
     Then the Dashboard has no tile "Decision records"

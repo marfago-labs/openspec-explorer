@@ -174,3 +174,38 @@ test("in a short window only the settings body gives way: the heading, tab bar a
   assert.match(css, /#settings \.setfoot \{ flex: none;/, "Save stays in view");
   assert.match(mediaBlocks(css, "(max-height: 640px)").join("\n"), /#settings \.setbody \{ min-height: 0; \}/);
 });
+
+test("every scroll bar is quiet: thin, in the theme's colours, drawn only while in use, one rule for all", () => {
+  assert.match(css, /^\* \{ scrollbar-width: thin; scrollbar-color: transparent transparent; \}$/m);
+  assert.match(css, /^\*:hover, \*:focus-within \{ scrollbar-color: var\(--axis\) transparent; \}$/m);
+  const rules = css.split("\n").filter((l) => /scrollbar-(width|color)/.test(l));
+  assert.equal(rules.length, 2, "no area styles its own scroll bar:\n" + rules.join("\n"));
+  assert.match(css, /\.toc \{ scrollbar-gutter: stable; overscroll-behavior: contain;/);
+});
+
+test("SC-24 Scan code sits in the top bar, after Reload: an icon on a narrow screen, faded when off, a dot when out of date", () => {
+  assert.match(html, /<button id="reload"[^]*?<\/button>\s*<button id="scan" data-scan hidden aria-label="Scan code"><i data-ic="scan"><\/i><span class="lbl">Scan code<\/span><i class="scandot" hidden><\/i><\/button>/);
+  assert.match(mediaBlocks(css, "(max-width: 1100px)").join("\n"), /#scan \.lbl \{ display: none; \}/, "an icon wherever the top bar is full");
+  assert.match(css, /#scan\.off \{ opacity: \.55;/);
+  assert.match(css, /#scan \.scandot \{[^}]*background: var\(--mod-ink\)/);
+  assert.equal((js.match(/data-scan/g) || []).length, 1, "the page draws no Scan code of its own; only the click handler names it");
+});
+
+test("a full top bar squeezes the status, the source list and the focus, never a button into two lines", () => {
+  assert.match(mediaBlocks(css, "(min-width: 641px)").join("\n"), /header > button \{ white-space: nowrap; flex: none; \}/);
+  assert.match(css, /#srcsel \{ min-width: 0; flex: 0 1 auto; text-overflow: ellipsis; \}/);
+});
+
+test("AD-HINT the ADR folder has a note that is read out when it changes, and the Dashboard link adds the pattern", () => {
+  assert.match(html, /<input id="set-adr"[^>]*>\s*<p id="set-adrnote" class="help adrnote" role="status" hidden><\/p>/);
+  assert.match(css, /\.adrnote \{ color: var\(--mod-ink\);/);
+  assert.match(js, /\$\("set-adr"\)\.addEventListener\("input", renderAdrNote\)/, "the note follows the folder as it is typed");
+  assert.match(js, /closest\("\[data-adron\]"\)\) \{ addAdrPattern\(\); return; \}/);
+});
+
+test("PL-01 PL-02 PL-03 a Pipeline button is a real button that names what it opens, and is checked before the card's link", () => {
+  assert.match(js, /<button type="button" class="mini ptog \$\{cls\}" data-ptog aria-expanded="false" aria-controls="\$\{id\}"/);
+  const click = js.slice(js.indexOf('document.addEventListener("click"'));
+  assert.ok(click.indexOf("[data-ptog]") > -1 && click.indexOf("[data-ptog]") < click.indexOf('t.closest("[data-go]")'), "a press opens a part of the card, never the change");
+  assert.match(css, /\.ptog \{ display: inline-flex; align-items: center;/);
+});

@@ -36,3 +36,9 @@ test("the service worker lists every app file, and only files that exist", () =>
   for (const f of onDisk) assert.ok(listed.includes(f), `in app/ but not in sw.js FILES: ${f}`);
 });
 
+test("the worker asks the server again for each file, so a cached stylesheet is never older than the script beside it", () => {
+  const sw = fs.readFileSync(path.join(__dirname, "..", "..", "app", "sw.js"), "utf8");
+  assert.match(sw, /const ask = req\.mode === "navigate" \? req : new Request\(req, \{ cache: "no-cache" \}\);/);
+  assert.match(sw, /fetch\(ask\)/);
+  assert.match(sw, /c\.put\(req, copy\)/, "the offline copy is still kept under the page's own request");
+});

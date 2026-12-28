@@ -28,7 +28,10 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   // ?fresh: the page's check for a new version. Offline, the cached copy would say "no new version", so it fails instead.
   const fresh = new URL(req.url).searchParams.has("fresh");
-  e.respondWith(fetch(req).then((res) => {
+  // The page's files are asked again of the server (an unchanged file costs a short "not modified"), so a stylesheet
+  // kept by the browser's own cache can never be older than the script beside it. A page load is left as it is.
+  const ask = req.mode === "navigate" ? req : new Request(req, { cache: "no-cache" });
+  e.respondWith(fetch(ask).then((res) => {
     if (res.ok && !fresh) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;
   }).catch(() => (fresh ? Response.error() : caches.match(req, { ignoreSearch: true }).then((hit) => hit || Response.error()))));

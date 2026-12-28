@@ -16,10 +16,10 @@
     ids: ["[A-Z][A-Z0-9]{1,5}-\\d+"],        // requirement IDs at the start of a title, as regex sources: REQ-12, FR-3
     later: "^\\s*(Later|Future|Planned)\\b.*:\\s*$",       // the line that introduces "not written yet" bullets in a proposal
   };
-  // Other ID styles some teams use, not part of OpenSpec: offered in Settings with an Add button, never on by default
+  // Another ID style some teams use, not part of OpenSpec: offered in Settings with an Add button, never on by default.
+  // Any other style, such as "Matrix row 3", can be typed in as a pattern of the team's own
   const SUGGESTED_IDS = [
     { example: "ADR 0021", what: "architecture decision records", src: "ADR[ -]\\d+" },
-    { example: "Matrix row 1-2", what: "rows of a requirements matrix", src: "Matrix rows? \\d+(?:\\s*[-,]\\s*\\d+)*" },
   ];
   let idRes = [], laterRe = null;
   function configure(cfg) {

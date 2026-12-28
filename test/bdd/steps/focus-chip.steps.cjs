@@ -39,7 +39,8 @@ Then("the focus chip shows its switch but not the name", async function () {
 });
 Then("the top bar fits on one line", async function () {
   const h = await this.page.locator("header").evaluate((e) => e.getBoundingClientRect().height);
-  assert.ok(h < 60, `header is ${h}px tall`);
+  const tall = await this.page.locator("body > header").evaluate((e) => [...e.children].filter((c) => c.offsetParent && c.getBoundingClientRect().height > 44).map((c) => `${c.id || c.className} ${Math.round(c.getBoundingClientRect().height)}px: ${c.textContent.trim().slice(0, 40)}`));
+  assert.ok(h < 60, `header is ${h}px tall; on two lines: ${tall.join("; ")}`);
 });
 When("I clear the focus", async function () {
   await this.go("/focus");

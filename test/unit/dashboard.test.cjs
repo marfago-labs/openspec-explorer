@@ -140,7 +140,7 @@ test("SC-19 testStats agrees with the no-test check of the health list", () => {
 });
 test("SC-19 testTile: before a scan it says how to find out; after, how many and a link to the ones with no test", () => {
   const idx = index({ "specs/s/spec.md": spec("s", [req("AB-1 Tested"), req("AB-2 Not")]) });
-  assert.equal(D.testTile(idx, null, tileHtml), "[With a test|–|Press <b>Scan code</b> above to see which requirements a test mentions.]");
+  assert.equal(D.testTile(idx, null, tileHtml), "[With a test|–|Press <b>Scan code</b> at the top to see which requirements a test mentions.]");
   assert.equal(D.testTile(idx, scanOf({ "AB-1": ["test"] }), tileHtml), `[With a test|1 of 2|<a data-openchk="no-test">1 with no test</a>]`);
   assert.equal(D.testTile(idx, scanOf({ "AB-1": ["test"], "AB-2": ["test"] }), tileHtml), "[With a test|2 of 2|every one with an ID]");
 });
@@ -251,6 +251,8 @@ test("build: records cited but not written never count as health findings", () =
 test("adrTile: the records in the folder, how many are cited, and whether each cited one is written", () => {
   const t = (label, value, sub) => `[${label}|${value}|${sub}]`;
   assert.equal(D.adrTile(undefined, t), "", "no tile when ADR records are off");
+  assert.equal(D.adrTile(undefined, t, { count: 2, first: "ADR 0021", text: "Cited, but off." }), "[Decision records|–|Cited, but off. <a data-adron>Add the ADR pattern</a>]", "AD-HINT off, yet cited: says so, with the one-click link");
+  assert.equal(D.adrTile({ records: 25, cited: 18, missing: [] }, t, { text: "x" }), "[Decision records|25|18 cited · all written]", "on: the counts, never the hint");
   assert.equal(D.adrTile({ records: 25, cited: 18, missing: [] }, t), "[Decision records|25|18 cited · all written]");
   assert.equal(D.adrTile({ records: 24, cited: 18, missing: [{ label: "ADR 0025" }] }, t), '[Decision records|24|18 cited · <a data-openchk="adr-missing">1 not written</a>]');
   assert.equal(D.adrTile({ records: 3, cited: 0, missing: [] }, t), "[Decision records|3|none cited]");

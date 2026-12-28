@@ -19,6 +19,7 @@
   <button id="open" title="Open openspec folder" aria-label="Open openspec folder"><i data-ic="folder"></i><span class="lbl">Open openspec folder</span><span class="lbl-s">Open folder</span></button>
   <button id="reopen" hidden></button>
   <button id="reload" hidden title="Read the folder again" aria-label="Reload"><i data-ic="refresh"></i><span class="lbl">Reload</span></button>
+  <button id="scan" data-scan hidden aria-label="Scan code"><i data-ic="scan"></i><span class="lbl">Scan code</span><i class="scandot" hidden></i></button>
   <span id="status"></span>
   <select id="srcsel" hidden aria-label="Source"></select>
   <span id="fchip" hidden></span>
@@ -93,7 +94,8 @@
       <div id="set-idsugg" class="idsugg" aria-label="Other ID styles to add"></div></div>
     <div class="field"><label for="set-adr">ADR folder <span class="opt">with the ADR pattern</span></label>
       <p class="help">Where the repository keeps its decision records. A link such as <code>ADR 0021</code> that no requirement carries opens the record there, read only (a file such as <code>0021-title.md</code>). ADRs are not part of OpenSpec. Empty: no record is opened.</p>
-      <input id="set-adr" spellcheck="false" placeholder="docs/adr"></div>
+      <input id="set-adr" spellcheck="false" placeholder="docs/adr">
+      <p id="set-adrnote" class="help adrnote" role="status" hidden></p></div>
   </section>
   <section class="setgrp" role="tabpanel" data-settab-panel="code">
     <div class="field"><label for="set-code">Code search link <span class="opt">optional</span></label>

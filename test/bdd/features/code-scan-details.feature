@@ -21,7 +21,7 @@ Feature: Code scan details (requirement-scan)
     And I save the settings
     And I go to "/reqs"
     Then the scan bar says "No requirement here has an ID, so there is nothing to look for in the code."
-    And there is no Scan code button
+    And the Scan code button is off
 
   Scenario: SC-09 A folder that cannot be listed makes the scan fail with a message
     Given a workspace folder named "work"
@@ -32,7 +32,7 @@ Feature: Code scan details (requirement-scan)
     And I press Scan code
     Then the status line says "Code scan failed"
     And the busy message is hidden
-    And the scan bar offers "Scan code"
+    And the Scan code button says "Scan code"
 
   Scenario: SC-07 A file that cannot be read is counted and the rest is still scanned
     Given a workspace folder named "work"
