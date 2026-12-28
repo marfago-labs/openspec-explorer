@@ -140,7 +140,8 @@ h3 .caplink { color: var(--accent); cursor: pointer; text-decoration: none; } h3
 #scan[aria-disabled="true"]:hover { background: var(--bg); }
 #scan .scandot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--mod-ink); border: 1px solid var(--bg); }
 @media (max-width: 1100px) { #scan .lbl { display: none; } }   /* the top bar is full below this width: an icon, its tooltip says the rest */
-@media (min-width: 901px) and (max-width: 1100px) { #reload .lbl, #searchbtn kbd { display: none; } #searchbtn { min-width: 130px; } }   /* Reload too, and the search's Ctrl K */
+@media (min-width: 641px) and (max-width: 1100px) { #reload .lbl, #searchbtn kbd { display: none; } }
+@media (min-width: 901px) and (max-width: 1100px) { #searchbtn { min-width: 130px; } }   /* Reload too, and the search's Ctrl K */
 /* its own scroll bar: thin, in the theme's colours, and only drawn while the pointer is over the list or it holds the focus */
 .toc { scrollbar-gutter: stable; overscroll-behavior: contain; padding-right: 4px; }   /* its own scroll bar, which never scrolls the page behind it */
 .purpose { color: var(--ink-2); margin-bottom: 20px; font-size: 16px; }
@@ -601,10 +602,13 @@ h1 small { font-size: 18px; color: var(--ink-2); font-weight: 400; margin-left: 
 /* sources (one openspec folder each, e.g. one git worktree per branch) */
 #fchip { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 2px; padding: 2px 3px 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; min-width: 0; }
 header .brand { white-space: nowrap; flex: none; }   /* a long focus name shrinks before the title wraps */
-@media (min-width: 641px) { header > button { white-space: nowrap; flex: none; } }
-/* where the top bar is one full row (901px to 1440px), the folder button's short name and a narrower search leave room
-   for the fonts of every system; the long name is the button's tooltip */
-@media (min-width: 901px) and (max-width: 1440px) { #open .lbl { display: none; } #open .lbl-s { display: inline; } #searchbtn { min-width: 160px; } }   /* a full top bar squeezes the status, the source list and the focus, never a button into two lines; on a phone the icons share the room */
+@media (min-width: 641px) { header > button { white-space: nowrap; flex: none; } }   /* a full top bar squeezes the status, the source list and the focus, never a button into two lines; on a phone the icons share the room */
+/* where the top bar is full (641px to 1440px), the folder button's short name and a narrower search leave room
+   for the fonts of every system; the long name is the button's tooltip. Up to 900px the search shrinks as it likes */
+@media (min-width: 641px) and (max-width: 1440px) { #open .lbl { display: none; } #open .lbl-s { display: inline; } }
+@media (min-width: 901px) and (max-width: 1440px) { #searchbtn { min-width: 160px; } }
+/* up to 900px, where the menu slides in, the title is the logo alone; its name is still read out */
+@media (min-width: 641px) and (max-width: 900px) { .brand .bname { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 #srcsel { min-width: 0; flex: 0 1 auto; text-overflow: ellipsis; }
 #fchip[hidden] { display: none; }
 #fchip.none, #fchip.empty { padding-right: 10px; background: transparent; border: 1px dashed var(--line); color: var(--ink-2); }

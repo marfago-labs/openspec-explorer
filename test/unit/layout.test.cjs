@@ -130,7 +130,7 @@ test("SC-23 the out-of-date notice takes a line of its own in the scan bar", () 
 });
 
 test("the logo beside the name is the app's own icon, the one in the tab and the manifest", () => {
-  assert.match(html, /<span class="brand"><img class="logo" src="icons\/icon\.svg" alt="" width="22" height="22">OpenSpec Explorer<\/span>/);
+  assert.match(html, /<span class="brand"><img class="logo" src="icons\/icon\.svg" alt="" width="22" height="22"><span class="bname">OpenSpec Explorer<\/span><\/span>/);
   assert.match(html, /<link rel="icon" href="icons\/icon\.svg"/);
   assert.doesNotMatch(css, /\.logo \{[^}]*gradient/, "no separate drawing that can drift from the icon");
 });
@@ -210,8 +210,9 @@ test("PL-01 PL-02 PL-03 a Pipeline button is a real button that names what it op
   assert.match(css, /\.ptog \{ display: inline-flex; align-items: center;/);
 });
 
-test("the one-row top bar uses short labels where it is tight, so wider fonts still fit", () => {
-  assert.match(css, /@media \(min-width: 901px\) and \(max-width: 1440px\) \{ #open \.lbl \{ display: none; \} #open \.lbl-s \{ display: inline; \} #searchbtn \{ min-width: 160px; \} \}/);
-  assert.match(css, /@media \(min-width: 901px\) and \(max-width: 1100px\) \{ #reload \.lbl, #searchbtn kbd \{ display: none; \} #searchbtn \{ min-width: 130px; \} \}/);
+test("the full top bar uses short labels where it is tight, so wider fonts still fit", () => {
+  assert.match(css, /@media \(min-width: 641px\) and \(max-width: 1440px\) \{ #open \.lbl \{ display: none; \} #open \.lbl-s \{ display: inline; \} \}/);
+  assert.match(css, /@media \(min-width: 641px\) and \(max-width: 1100px\) \{ #reload \.lbl, #searchbtn kbd \{ display: none; \} \}/);
+  assert.match(css, /@media \(min-width: 901px\) and \(max-width: 1440px\) \{ #searchbtn \{ min-width: 160px; \} \}/, "up to 900px the search shrinks as it likes");
   assert.match(html, /<button id="reload"[^>]*aria-label="Reload"/, "as an icon, Reload keeps its name for screen readers");
 });

@@ -123,7 +123,7 @@ Feature: SC-24 One Scan code, in the top bar
       | 1600  |
 
   # Fonts differ by system: Linux draws the same words wider than Windows. The words are drawn wider here on purpose
-  Scenario Outline: Where the top bar is one row, it still fits when its words are drawn wider, as on other systems
+  Scenario Outline: With one source, the top bar is one row and still fits when its words are drawn wider, as on other systems
     Given a browser window <width> pixels wide
     And I have opened the viewer
     When I scan the code
@@ -132,8 +132,10 @@ Feature: SC-24 One Scan code, in the top bar
     Then nothing in the top bar spills out of it
     And the page does not scroll sideways
 
+    # Below 900 pixels the top bar may wrap onto a second row when it is full (style.css): it is not checked here
     Examples:
       | width |
+      | 900   |
       | 901   |
       | 1024  |
       | 1100  |

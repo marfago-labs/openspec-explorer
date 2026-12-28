@@ -68,5 +68,6 @@ Then("nothing in the top bar spills out of it", async function () {
     return [...h.children].filter((k) => k.offsetParent !== null).filter((k) => { const b = k.getBoundingClientRect(); return b.right > r.right + 1 || b.left < r.left - 1 || b.top > r.top + 20; })
       .map((k) => k.id || k.className);
   });
-  assert.deepEqual(out, [], "these spill out of the top bar or drop below its row");
+  const all = await this.page.evaluate(() => [...document.querySelector("header").children].filter((k) => k.offsetParent !== null).map((k) => `${k.id || k.className}:${Math.round(k.getBoundingClientRect().width)}`).join(" ") + ` in ${innerWidth}px`);
+  assert.deepEqual(out, [], `these spill out of the top bar or drop below its row; the top bar holds ${all}`);
 });
