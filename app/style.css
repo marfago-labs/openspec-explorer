@@ -252,7 +252,7 @@ ul.tasks.marked li.task:has(input:checked) { border-left-color: var(--ok-ink); }
 .appfoot { flex: none; display: flex; align-items: center; gap: 16px; height: 28px; padding: 0 16px; border-top: 1px solid var(--line); background: var(--bg-2); white-space: nowrap; overflow: hidden; }
 .appfoot p { margin: 0; font-size: 12px; line-height: 1; }
 .appfoot .startver, .appfoot .visits, .appfoot .copyright { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.appfoot .visits { flex-shrink: 100; }   /* hosted copy only: tools/add-analytics.mjs */
+.appfoot .visits { flex: 1 1 0; }   /* hosted copy only (tools/add-analytics.mjs): only the room the others leave, so it gives way first */
 .appfoot .copyright { margin-left: auto; }
 .appfoot .copyright::after { content: " ·"; }   /* SF-02 "© 2026 Marco Fago · MIT licence · …" */
 .appfoot .startlinks { flex: none; margin-left: -10px; }

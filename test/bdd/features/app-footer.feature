@@ -19,7 +19,8 @@ Feature: A footer on every screen
     Given a browser window <width> pixels wide and <height> pixels tall
     When I open the viewer without picking a folder
     Then the footer is one line 28 pixels tall at the bottom of the window
-    And nothing in the footer spills out of it
+    And nothing in the footer spills out of it, though the version and the copyright may be cut short
+    And the footer's links are shown whole
     And the footer shows <shown>
     And the footer's copyright reads "<copyright>"
 
@@ -38,6 +39,18 @@ Feature: A footer on every screen
     And nothing in the footer spills out of it
     And the footer shows only the links
     And the footer shows no copyright
+
+  Scenario Outline: SF-02 On a wide window nothing in the footer is cut short but the visits notice, <width> wide
+    Given the hosted copy counts visits
+    And this copy was built from "def5678", 3 commits after the tag "vVERSION", on "2026-12-23"
+    And a browser window <width> pixels wide and 800 pixels tall
+    When I open the viewer without picking a folder
+    Then nothing in the footer spills out of it
+
+    Examples:
+      | width |
+      | 1600  |
+      | 1280  |
 
   Scenario: SF-02 The copyright can be read whole by pointing at it
     When I open the viewer without picking a folder
@@ -91,7 +104,7 @@ Feature: A footer on every screen
     And a browser window <width> pixels wide and 800 pixels tall
     When I open the viewer without picking a folder
     Then the footer is one line 28 pixels tall at the bottom of the window
-    And nothing in the footer spills out of it
+    And nothing in the footer spills out of it, though the version and the copyright may be cut short
     And the visits notice in the footer can be read whole by pointing at it
 
     Examples:
