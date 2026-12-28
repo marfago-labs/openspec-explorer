@@ -36,6 +36,7 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 
 ### Changed
 
+- The hosted copy moved to <https://specexplorer.dev/>. The old address redirects there.
 - Pipeline keeps the board short. An archived change's card shows its name, its tasks and one line, such as "3 specs · 2 added, 6 modified, 2 removed", with a "Show details" button for the rest; the card itself still opens the change. The Archived column shows the 5 newest and a "Show N older" button, in place of a note pointing at the menu. A change in progress that touches more than 4 specs lists the first 3 and a "+N more specs" button. A button never hides a single card or spec. Each page visit starts folded.
 - Settings shows one tab at a time: Requirement IDs, Code & AI agents, Changes & checks, and Sources when there are several. A mistake found when saving opens the tab where it can be fixed.
 - Only IDs such as `REQ-12` are built in. `ADR 0021` is not part of OpenSpec: Settings offers an Add button for it. Other styles, such as `Matrix row 1-2`, can be typed in as patterns of your own. Patterns you have already saved in Settings are kept as they are.

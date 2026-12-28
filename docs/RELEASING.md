@@ -3,7 +3,7 @@
 This guide is for maintainers. A release ships the same `app/` folder two ways:
 
 - **npm package** `openspec-explorer`: the `openspec-explorer` command serves the viewer on localhost and opens it (`bin/openspec-explorer.mjs`).
-- **Hosted copy**: `app/` on GitHub Pages, at <https://marcofago.com/openspec-explorer/>.
+- **Hosted copy**: `app/` on GitHub Pages, at <https://specexplorer.dev/>.
 
 ## How a release works
 

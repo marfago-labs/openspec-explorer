@@ -18,7 +18,7 @@ openspec/
 
 ## Quick start
 
-Open the hosted copy at <https://marcofago.com/openspec-explorer/>, with nothing to install. To look around first, click **Try the demo** on its start screen: a made-up project opens in the tab, with a short tour of every view, and nothing on your computer is read. The hosted copy counts visits with Cloudflare Web Analytics, without cookies and without the names in the address; the local copy counts nothing. Or run it locally:
+Open the hosted copy at <https://specexplorer.dev/>, with nothing to install. To look around first, click **Try the demo** on its start screen: a made-up project opens in the tab, with a short tour of every view, and nothing on your computer is read. The hosted copy counts visits with Cloudflare Web Analytics, without cookies and without the names in the address; the local copy counts nothing. Or run it locally:
 
 ```
 npx openspec-explorer
