@@ -402,8 +402,34 @@ function parseHash() {
 }
 
 function go(url) {
-  if (location.hash === "#" + url) render(); else location.hash = url;
+  scrollKeep.flush();   // NV-01 where this page was, before the address moves on
+  if (location.hash === "#" + url) { scrollKeep.top = true; render(); } else location.hash = url;   // the same link again: from the top
 }
+
+// NV-01 Back and Forward return to where the page was. Each step of the history keeps how far its page was scrolled
+// (history.state.y, kept by the browser for that step, also across a reload); a new address opens at the top, or at the
+// requirement it names. A page drawn again in place (the scan, Reload, the ADR folder read) stays where it is; a saved requirement is still shown at the top
+const scrollKeep = {
+  timer: 0, href: null, top: false,
+  save() { try { history.replaceState(L.scrollState(history.state, $("main").scrollTop), ""); } catch { /* the page still works */ } },
+  flush() { clearTimeout(this.timer); if (this.href === location.href) this.save(); },
+  // where the page about to be drawn goes: null for the top (or its requirement)
+  target() {
+    const top = this.top;
+    this.top = false;
+    return L.scrollTarget({ top, again: location.href === this.href, current: $("main").scrollTop, saved: history.state && history.state.y });
+  },
+  restore(y) {
+    const m = $("main");
+    m.scrollTo({ top: y, behavior: "instant" });   // at once, not the smooth scroll of the page
+    requestAnimationFrame(() => { if (Math.abs(m.scrollTop - y) > 1) m.scrollTo({ top: y, behavior: "instant" }); });
+  },
+};
+$("main").addEventListener("scroll", () => {
+  const href = location.href;
+  clearTimeout(scrollKeep.timer);
+  scrollKeep.timer = setTimeout(() => { if (location.href === href) scrollKeep.save(); }, L.SCROLL_SAVE_MS);   // never into the next step's entry
+}, { passive: true });
 
 function openRef(ref) {
   const n = normRef(ref);
@@ -1043,7 +1069,7 @@ function setView(html, toolbarPath) {
   $("main").onscroll = null;
   setRaw(false);
   $("content").innerHTML = html;
-  $("main").scrollTop = 0;
+  $("main").scrollTo({ top: 0, behavior: "instant" });   // at once, and it stops a smooth scroll still under way on the last page
 }
 
 // text typed into an edit form or the raw editor that has not been saved
@@ -1054,6 +1080,7 @@ window.addEventListener("beforeunload", (e) => { if (dirty && (!$("editor").hidd
 
 function render() {
   if (!idx) return;
+  const keepY = scrollKeep.target();
   snapshot();
   dirty = false;
   navToggle(false);
@@ -1077,6 +1104,8 @@ function render() {
   else if (parts[0] === "adr") viewAdr(params.get("n") || "");
   else if (parts[0] === "f" && files.has(parts[1])) viewFile(parts[1], params.get("r"), params.get("m") === "1");
   else viewOverview();
+  scrollKeep.href = location.href;
+  if (keepY != null) scrollKeep.restore(keepY);
 }
 
 // a short label for a file path in the "recently edited" strip

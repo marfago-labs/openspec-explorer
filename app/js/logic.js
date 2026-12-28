@@ -233,6 +233,21 @@
       { id: "issues", label: "Report a problem", url: REPO + "/issues" },
     ];
   }
+  // NV-01 Back and Forward return to where the page was. Where a page about to be drawn goes: null for the top (or the
+  // requirement its address names). top: the same link clicked again; again: the page drawn again in place, which stays
+  // where it is (current); otherwise the position its step of the history kept (saved), if any, the top included: a page
+  // opened at a requirement and scrolled up to the top before leaving comes back at the top, not at the requirement
+  function scrollTarget({ top = false, again = false, current = 0, saved } = {}) {
+    if (top) return null;
+    if (again) return Math.max(0, current || 0);
+    return typeof saved === "number" && Number.isFinite(saved) && saved >= 0 ? saved : null;
+  }
+  // what a step of the history keeps: whatever it held, and the position in whole pixels
+  function scrollState(state, y) {
+    const keep = state && typeof state === "object" && !Array.isArray(state) ? state : {};
+    return { ...keep, y: Number.isFinite(y) ? Math.max(0, Math.round(y)) : 0 };
+  }
+  const SCROLL_SAVE_MS = 150;   // kept this long after the scrolling stops, or at once when a link is followed
   // FR-01 the Focus count in the menu: "30/34" tasks done, and in the narrow rail the tasks left, "4", or "✓" when every
   // task is done (a change with no task yet: "0"), so the badge stays one short figure like the others
   function focusTasks(t) {
@@ -403,6 +418,6 @@
     return out;
   }
 
-  const api = { NO_DOT, REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrHint, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, startLinks, COPYRIGHT, focusTasks, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, changeSummary, PIPE, cutAt, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  const api = { NO_DOT, REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrHint, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, startLinks, COPYRIGHT, focusTasks, scrollTarget, scrollState, SCROLL_SAVE_MS, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, changeSummary, PIPE, cutAt, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

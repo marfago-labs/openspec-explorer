@@ -354,6 +354,60 @@ test("RL-07 both lines can go into a YAML list as plain text: one line, no ': ',
     assert.ok(!/:$/.test(r));
   }
 });
+test("NV-01 scrollTarget: a step of the history goes back to the position it kept", () => {
+  assert.equal(L.scrollTarget({ saved: 217 }), 217);
+  assert.equal(L.scrollTarget({ saved: 1.5 }), 1.5);
+});
+test("NV-01 scrollTarget: a new address, or one kept at the top, opens at the top (or at its requirement)", () => {
+  assert.equal(L.scrollTarget({}), null, "nothing kept: a step the user has not been to before");
+  assert.equal(L.scrollTarget(), null);
+  assert.equal(L.scrollTarget({ saved: undefined }), null);
+  assert.equal(L.scrollTarget({ saved: null }), null);
+  for (const bad of [-40, NaN, Infinity, "217", {}, [217]]) assert.equal(L.scrollTarget({ saved: bad }), null, `kept ${String(bad)}`);
+});
+test("NV-01 scrollTarget: kept at the top is kept too, so a page opened at a requirement comes back at the top if left there", () => {
+  assert.equal(L.scrollTarget({ saved: 0 }), 0);
+});
+test("NV-01 scrollTarget: the same link clicked again opens at the top, whatever was kept", () => {
+  assert.equal(L.scrollTarget({ top: true, saved: 217 }), null);
+  assert.equal(L.scrollTarget({ top: true, again: true, current: 300, saved: 217 }), null, "top wins over drawing again in place");
+});
+test("NV-01 scrollTarget: a page drawn again in place stays where it is now, not where its step was kept", () => {
+  assert.equal(L.scrollTarget({ again: true, current: 300, saved: 217 }), 300, "the newest place, not one kept up to 150 ms before");
+  assert.equal(L.scrollTarget({ again: true, current: 0, saved: 217 }), 0, "at the top it stays at the top");
+  assert.equal(L.scrollTarget({ again: true }), 0);
+  assert.equal(L.scrollTarget({ again: true, current: -3 }), 0, "an overscroll on a touch screen counts as the top");
+});
+test("NV-01 scrollState: keeps what the step held, and the position in whole pixels", () => {
+  assert.deepEqual(L.scrollState(null, 216.6), { y: 217 });
+  assert.deepEqual(L.scrollState(undefined, 0), { y: 0 });
+  assert.deepEqual(L.scrollState({ y: 5, other: "kept" }, 40.2), { y: 40, other: "kept" });
+  assert.deepEqual(L.scrollState({ y: 5 }, -12), { y: 0 }, "an overscroll is the top");
+  assert.deepEqual(L.scrollState({ y: 5 }, NaN), { y: 0 });
+  assert.deepEqual(L.scrollState("a string", 10), { y: 10 }, "a state that is not an object is replaced");
+  assert.deepEqual(L.scrollState([1, 2], 10), { y: 10 });
+  const before = { y: 1 };
+  L.scrollState(before, 99);
+  assert.deepEqual(before, { y: 1 }, "the state given is not changed");
+});
+test("NV-01 scrollState and scrollTarget: a position kept is the position restored", () => {
+  for (const y of [1, 80, 216.6, 5000]) assert.equal(L.scrollTarget({ saved: L.scrollState(null, y).y }), Math.round(y));
+  assert.equal(L.scrollTarget({ saved: L.scrollState(null, 0).y }), 0);
+});
+test("NV-01 the page keeps its place soon after the scrolling stops", () => {
+  assert.ok(Number.isInteger(L.SCROLL_SAVE_MS) && L.SCROLL_SAVE_MS > 0 && L.SCROLL_SAVE_MS <= 300, `${L.SCROLL_SAVE_MS} ms`);
+});
+test("NV-01 the viewer uses them: a link keeps the place first, a new page starts at the top at once, Back restores", () => {
+  const app = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "app", "js", "app.js"), "utf8");
+  const go = app.slice(app.indexOf("function go(url)"), app.indexOf("\n}", app.indexOf("function go(url)")));
+  assert.ok(go.indexOf("scrollKeep.flush()") >= 0 && go.indexOf("scrollKeep.flush()") < go.indexOf("location.hash = url"), "go() keeps the place before the address moves on");
+  assert.match(app, /history\.replaceState\(L\.scrollState\(/, "the place is kept in the step of the history");
+  assert.match(app, /L\.scrollTarget\(\{/, "where a page goes comes from scrollTarget");
+  assert.ok(!/history\.pushState/.test(app), "steps of the history are made by the address only");
+  const setView = app.slice(app.indexOf("function setView("), app.indexOf("\n}", app.indexOf("function setView(")));
+  assert.match(setView, /scrollTo\(\{ top: 0, behavior: "instant" \}\)/, "a new page starts at the top at once, stopping a smooth scroll under way");
+  assert.ok(!/scrollTop = 0/.test(setView));
+});
 test("FR-01 focusTasks: done of all in the menu, the tasks left in the rail, a tick when all are done", () => {
   assert.deepEqual(L.focusTasks({ done: 30, total: 34 }), { full: "30/34", rail: "4", tip: "30 of 34 tasks done" });
   assert.deepEqual(L.focusTasks({ done: 120, total: 120 }), { full: "120/120", rail: "✓", tip: "120 of 120 tasks done" });
