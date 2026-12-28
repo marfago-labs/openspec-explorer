@@ -116,6 +116,27 @@ test("projectLinks: source, README, changelog of this very copy, issues", () => 
 test("the changelog the help dialog links to exists", () => {
   assert.ok(fs.existsSync(path.join(root, "CHANGELOG.md")));
 });
+test("SF-01 startLinks: the licence of this very copy, the source, where to report a problem", () => {
+  const by = (v, b) => Object.fromEntries(L.startLinks(v, b).map((l) => [l.id, l.url]));
+  const rel = by("0.2.0", { tag: "v0.2.0", ahead: 0, commit: "abc1234" });
+  assert.deepEqual(Object.keys(rel), ["licence", "repo", "issues"]);
+  assert.equal(rel.licence, L.REPO + "/blob/v0.2.0/LICENSE", "a release: the licence at its tag");
+  assert.equal(by("0.2.0", { tag: "v0.2.0", ahead: 3, commit: "def5678" }).licence, L.REPO + "/blob/def5678/LICENSE", "between releases: at its commit");
+  assert.equal(by("0.2.0", null).licence, L.REPO + "/blob/main/LICENSE", "local files: main");
+  assert.equal(rel.repo, L.REPO);
+  assert.equal(rel.issues, L.REPO + "/issues");
+  assert.equal(L.startLinks("0.2.0", null)[0].label, "MIT licence");
+});
+test("SF-02 the footer's copyright names the holder and year of LICENSE", () => {
+  const lic = fs.readFileSync(path.join(root, "LICENSE"), "utf8");
+  const m = /^Copyright \(c\) (\d{4}) (.+)$/m.exec(lic);
+  assert.ok(m, "LICENSE has a Copyright line");
+  assert.deepEqual(L.COPYRIGHT, { year: m[1], holder: m[2].trim() });
+});
+test("SF-01 the licence the start screen links to exists, and is MIT as package.json says", () => {
+  assert.match(fs.readFileSync(path.join(root, "LICENSE"), "utf8"), /^MIT License/);
+  assert.equal(require("../../package.json").license, "MIT");
+});
 
 // The "new version" notice: the page compares its own build with js/build.js as the server has it now.
 const served = (b) => `// comment\nconst APP_BUILD = ${JSON.stringify(b)};\n`;

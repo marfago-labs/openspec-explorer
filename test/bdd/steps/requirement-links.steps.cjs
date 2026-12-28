@@ -124,6 +124,13 @@ const putRule = function (p, rule) {
   }
 };
 Given("the file {string} holds the {word} instruction", function (p, which) { assert.ok(RULES[which], "no " + which + " instruction"); putRule.call(this, p, RULES[which]); });
+// RL-09 the team swapped the example ID in the line for one of its own, as the line invites
+Given("the file {string} holds the {word} instruction, with the example ID {string}", function (p, which, id) {
+  assert.ok(RULES[which], "no " + which + " instruction");
+  const rule = RULES[which].replace(/\bLNK-0\d\b/, id);
+  assert.notEqual(rule, RULES[which], "the example ID was swapped");
+  putRule.call(this, p, rule);
+});
 const notes = (page, box) => page.locator(`${box} .rulecheck`).evaluateAll((els) => els.map((e) => `${e.className.replace("rulecheck ", "")} ${e.innerText}`).join(" | "));
 Then("the ID instruction check shows {string}", async function (t) {
   await this.settingsTab("code");

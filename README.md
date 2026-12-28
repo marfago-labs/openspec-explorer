@@ -163,7 +163,7 @@ The last scan of each source is kept in the browser, so it is still there after 
 
 Write the exact ID in each test, in its title where the language allows (`it("LNK-03 …")`, `Scenario: LNK-03 …`), otherwise in a docstring or comment. Write it in a comment at the code too. A search for `LNK-03` also finds `LNK-030`, so put quotes around `{id}` in the code search link, or use IDs that are not prefixes of each other. A mention is not proof that a scenario is covered.
 
-AI agents do not add IDs unless asked. Settings shows these two lines with Copy buttons, and says where each one is already found. It looks only for the exact line.
+AI agents do not add IDs unless asked. Settings shows these two lines with Copy buttons, and says where each one is already found. It looks for the exact line, except its examples: `LNK-03` may be one of your own IDs, and `lnk_03` the same ID in that wrong form.
 
 1. In `openspec/config.yaml` under `rules:` `specs:`:
 

@@ -354,13 +354,25 @@ test("RL-07 both lines can go into a YAML list as plain text: one line, no ': ',
     assert.ok(!/:$/.test(r));
   }
 });
+test("RL-09 ruleFoundIn: the example ID in the line may be the team's own; every other word must match", () => {
+  for (const [rule, own] of [[L.ID_RULE, "ABC-14"], [L.AGENT_RULE, "ABC-3"], [L.AGENT_RULE, "PAY-120"]]) {
+    assert.ok(L.ruleFoundIn(rule.replace(/\bLNK-0\d\b/, own), rule), `${own} in place of the example`);
+  }
+  assert.ok(L.ruleFoundIn(L.AGENT_RULE.replace("LNK-03", "ABC-3").replace("lnk_03", "abc_3")), "both examples swapped, as a team would");
+  assert.equal(L.ruleFoundIn(L.AGENT_RULE.replace("LNK-03", "lnk_03")), false, "not an ID: the line itself warns against that form");
+  assert.equal(L.ruleFoundIn(L.AGENT_RULE.replace("lnk_03", "ABC-3")), false, "the wrong-form example in the right form says the opposite");
+  assert.equal(L.ruleFoundIn(L.AGENT_RULE.replace("LNK-03", "ABC-3").replace("each test", "some tests")), false, "another word changed");
+  assert.equal(L.ruleFoundIn(L.AGENT_RULE.replace("(for example LNK-03) ", "")), false, "the example left out");
+});
+
 test("RL-08 ruleFoundIn: the exact line, wherever line breaks and indentation fall", () => {
   const r = L.AGENT_RULE;
   assert.ok(L.ruleFoundIn("# Agents\n\n" + r + "\n"));
   assert.ok(L.ruleFoundIn("context: |\n  " + r + "\n"), "a YAML block");
   const words = r.split(" "), half = Math.floor(words.length / 2);
   assert.ok(L.ruleFoundIn("- " + words.slice(0, half).join(" ") + "\n  " + words.slice(half).join(" ")), "a wrapped Markdown line");
-  assert.equal(L.ruleFoundIn(r.replace("LNK-03", "REQ-1")), false, "a reworded line is not the line");
+  assert.equal(L.ruleFoundIn(r.replace("LNK-03", "REQ-1")), true, "RL-09 the team's own example ID counts");
+  assert.equal(L.ruleFoundIn(r.replace("each test", "every test")), false, "a reworded line is not the line");
   assert.equal(L.ruleFoundIn(r.slice(0, -1)), false, "half a line is not the line");
   assert.equal(L.ruleFoundIn(""), false);
   assert.equal(L.ruleFoundIn(undefined), false);

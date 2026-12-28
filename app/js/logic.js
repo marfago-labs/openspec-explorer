@@ -136,7 +136,21 @@
   // Both lines go into YAML lists as plain text, so neither may hold ": " or " #".
   // RL-08 whether a file holds the instruction; line breaks and indentation (a YAML block, a wrapped Markdown line) do not count
   const squash = (t) => String(t || "").replace(/\s+/g, " ").trim();
-  function ruleFoundIn(text, rule = AGENT_RULE) { return squash(text).includes(squash(rule)); }
+  // RL-09 the examples in a line are there to be swapped for the team's own: "(for example LNK-03)" takes any ID, and
+  // "writing lnk_03" any ID in the wrong form it warns against. Every other word must match
+  const EXAMPLES = [/\(for example [A-Z][A-Z0-9]{1,5}-\d+\)/, /writing [a-z][a-z0-9]{1,5}_\d+/];
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  function ruleFoundIn(text, rule = AGENT_RULE) {
+    const t = squash(text);
+    let rest = squash(rule), re = "";
+    for (const ex of EXAMPLES) {
+      const m = ex.exec(rest);
+      if (!m) continue;
+      re += reEsc(rest.slice(0, m.index)) + ex.source;
+      rest = rest.slice(m.index + m[0].length);
+    }
+    return new RegExp(re + reEsc(rest)).test(t);
+  }
   // RL-08 the notes under each line. groups: [{ names, found, outside }] in the order shown; each group needs the line in one of its files.
   // outside: the files could not be reached (only the openspec folder was picked).
   const joinNames = (names, word) => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " " + word + " " + names[names.length - 1];
@@ -206,15 +220,25 @@
   // Links in the help dialog. The changelog is the one this copy was built from: the release tag, the commit of a
   // build between releases, or main for local files (which commit they hold is not known).
   const REPO = "https://github.com/marfago-labs/openspec-explorer";
+  // the files of this very copy: a release at its tag, a build between releases at its commit, local files at main
+  function linkRef(version, build) {
+    return versionInfo(version, build).release ? "v" + version : build && build.commit ? build.commit : "main";
+  }
   function projectLinks(version, build) {
-    const info = versionInfo(version, build);
-    const ref = info.release ? "v" + version : build && build.commit ? build.commit : "main";
+    const ref = linkRef(version, build);
     return [
       { id: "repo", label: "Source code", url: REPO },
       { id: "readme", label: "README", url: REPO + "#readme" },
       { id: "changelog", label: "Changelog", url: `${REPO}/blob/${encodeURIComponent(ref)}/CHANGELOG.md` },
       { id: "issues", label: "Report a problem", url: REPO + "/issues" },
     ];
+  }
+  // SF-02 the copyright line of the footer: the holder and year in LICENSE (a unit test keeps the two the same)
+  const COPYRIGHT = { year: "2026", holder: "Marco Fago" };
+  // SF-01 the links at the foot of the start screen: the licence of this very copy, its source, where to report a problem
+  function startLinks(version, build) {
+    const by = Object.fromEntries(projectLinks(version, build).map((l) => [l.id, l]));
+    return [{ id: "licence", label: "MIT licence", url: `${REPO}/blob/${encodeURIComponent(linkRef(version, build))}/LICENSE` }, by.repo, by.issues];
   }
   // ADR links (only with the ADR pattern on in Settings): the number in a reference ("ADR 0023", "ADR-23"), whether a file
   // name is that record ("0023-title.md", "adr-0023-title.md"), and the ADR folder setting: a folder inside the repository
@@ -373,6 +397,6 @@
     return out;
   }
 
-  const api = { NO_DOT, REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrHint, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, changeSummary, PIPE, cutAt, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  const api = { NO_DOT, REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrHint, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, startLinks, COPYRIGHT, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, changeSummary, PIPE, cutAt, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

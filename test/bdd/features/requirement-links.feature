@@ -177,6 +177,16 @@ Feature: Requirement links to code (requirement-links)
     Then the ID instruction check shows "missing Not found in config.yaml."
     And the agent instruction check shows "found Found in config.yaml. | missing Not found in AGENTS.md or CLAUDE.md."
 
+  Scenario: RL-09 A line with the team's own example ID is found
+    Given a workspace folder named "work"
+    And a repository "app" with tests, code and docs that mention IDs
+    And the file "app/openspec/config.yaml" holds the ID instruction, with the example ID "ABC-14"
+    And the file "app/CLAUDE.md" holds the agent instruction, with the example ID "ABC-3"
+    And I have opened the viewer
+    When I open the settings
+    Then the ID instruction check shows "found Found in config.yaml."
+    And the agent instruction check shows "missing Not found in config.yaml. | found Found in CLAUDE.md."
+
   Scenario: RL-08 Only the openspec folder was picked
     Given I have opened the viewer
     When I open the settings
