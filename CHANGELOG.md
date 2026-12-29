@@ -4,6 +4,8 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-29
+
 ### Added
 
 - When the openspec folder cites ADRs but no ID pattern reads ADR numbers, the Dashboard's Decision records tile says so ("The openspec folder cites ADR 0021 and 3 more, but ADR records are off") with an "Add the ADR pattern" link that turns ADR records on in one click and keeps that in Settings. Under the ADR folder, Settings says the same as you type, until the pattern is added. Before, an ADR folder set without the pattern showed nothing and did not say why. The ADR pattern stays off by default, and an empty ADR folder setting still means no ADR records and no hint.
