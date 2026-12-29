@@ -301,6 +301,8 @@ test("SC-05 kindOf: docs first, then tests, then code", () => {
   assert.equal(k("docs/plan.txt"), "docs");
   assert.equal(k("README.md"), "docs");
   assert.equal(k("src/notes.rst"), "docs");
+  assert.equal(k("src/notes.markdown"), "docs", ".markdown is Markdown, as in isMarkdown");
+  assert.equal(k("tests/plan.MARKDOWN"), "docs", "any case, and docs is checked first");
   assert.equal(k("tests/README.md"), "docs", "docs is checked first");
   assert.equal(k("docs/tests/test_a.py"), "docs");
   assert.equal(k("requirements.txt"), "code", "plain .txt is not docs");

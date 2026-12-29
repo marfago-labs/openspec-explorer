@@ -307,7 +307,7 @@ test("RL-07 the two agent instructions in the app are the same lines the README 
   const readme = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "README.md"), "utf8").replace(/\r\n?/g, "\n");
   for (const r of [L.ID_RULE, L.AGENT_RULE]) {
     assert.ok(r.length > 40);
-    assert.ok(readme.includes("```text\n" + r + "\n```"), "README must quote the exact line: " + r.slice(0, 30));
+    assert.ok(readme.includes("    - " + r + "\n"), "README's config.yaml example must quote the exact line: " + r.slice(0, 30));
   }
 });
 

@@ -102,7 +102,7 @@
   function kindOf(path, rules = NO_RULES) {
     const parts = String(path).split("/"), name = parts[parts.length - 1], dirs = parts.slice(0, -1).map((d) => d.toLowerCase());
     if (extraTest(rules, dirs, name)) return "test";
-    if (dirs.includes("docs") || /\.(md|rst)$/i.test(name)) return "docs";
+    if (dirs.includes("docs") || /\.(md|markdown|rst)$/i.test(name)) return "docs";   // the same Markdown as isMarkdown
     if (dirs.some((d) => TEST_DIRS.has(d)) || TEST_NAMES.some(([re]) => re.test(name))) return "test";
     return "code";
   }
