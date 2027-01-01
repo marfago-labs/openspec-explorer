@@ -1320,7 +1320,8 @@ function printSheet(path, only) {
   document.title = `${title}${one ? " - " + (list[0].ids.join(" ") || list[0].name) : ""}`;
   window.print();
 }
-window.addEventListener("afterprint", () => { $("printarea").innerHTML = ""; document.title = "OpenSpec Explorer"; });
+const PAGE_TITLE = document.title;   // what the tab says again after printing
+window.addEventListener("afterprint", () => { $("printarea").innerHTML = ""; document.title = PAGE_TITLE; });
 
 // ----- code scan (requirement-scan)
 const SC = window.SpecScan;

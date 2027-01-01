@@ -127,11 +127,31 @@ test("SF-01 startLinks: the licence of this very copy, the source, where to repo
   assert.equal(rel.issues, L.REPO + "/issues");
   assert.equal(L.startLinks("0.2.0", null)[0].label, "MIT licence");
 });
-test("SF-02 the footer's copyright names the holder and year of LICENSE", () => {
-  const lic = fs.readFileSync(path.join(root, "LICENSE"), "utf8");
-  const m = /^Copyright \(c\) (\d{4}) (.+)$/m.exec(lic);
-  assert.ok(m, "LICENSE has a Copyright line");
-  assert.deepEqual(L.COPYRIGHT, { year: m[1], holder: m[2].trim() });
+// the Copyright line of LICENSE: one year or a range of years, first to last, then the holder
+const COPYRIGHT_LINE = /^Copyright \(c\) ((\d{4})(?:-(\d{4}))?) (\S.*)$/m;
+function copyrightOf(text) {
+  const m = COPYRIGHT_LINE.exec(text.replace(/\r\n?/g, "\n"));
+  if (!m) return null;
+  const first = Number(m[2]), last = Number(m[3] || m[2]);
+  if (m[3] && last <= first) return null;   // a range runs forward, from the first year to a later one
+  return { year: m[1], holder: m[4].trim(), first, last };
+}
+test("SF-02 the footer's copyright names the holder and years of LICENSE", () => {
+  const c = copyrightOf(fs.readFileSync(path.join(root, "LICENSE"), "utf8"));
+  assert.ok(c, "LICENSE has a Copyright line with a year or a forward range, and a holder");
+  assert.deepEqual(L.COPYRIGHT, { year: c.year, holder: c.holder });
+  assert.ok(c.first >= 2026, "the project was first published in 2026");
+  assert.ok(c.last <= new Date().getFullYear() + 1, `the last year, ${c.last}, is not years ahead`);
+  assert.ok(/^[^<>&"]+$/.test(c.holder), "the holder is plain text");
+});
+test("SF-02 the Copyright line is read only when it is well formed", () => {
+  assert.deepEqual(copyrightOf("MIT License\n\nCopyright (c) 2026 A B\n"), { year: "2026", holder: "A B", first: 2026, last: 2026 });
+  assert.deepEqual(copyrightOf("Copyright (c) 2026-2027 A B\r\n"), { year: "2026-2027", holder: "A B", first: 2026, last: 2027 });
+  for (const bad of ["Copyright (c) 2027-2026 A B", "Copyright (c) 2026-2026 A B", "Copyright (c) 2026 ", "Copyright (c) 2026",
+    "Copyright (c) 26 A B", "Copyright (c) 2026-27 A B", "Copyright (c) 2026–2027 A B", "Copyright (c) 2026, 2027 A B",
+    "Copyright 2026 A B", "  Copyright (c) 2026 A B", "Copyright (c) 20260 A B", "Copyright (c) 2026--2027 A B", ""]) {
+    assert.equal(copyrightOf(bad), null, JSON.stringify(bad));
+  }
 });
 test("SF-01 the licence the start screen links to exists, and is MIT as package.json says", () => {
   assert.match(fs.readFileSync(path.join(root, "LICENSE"), "utf8"), /^MIT License/);

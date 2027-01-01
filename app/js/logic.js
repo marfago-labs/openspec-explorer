@@ -254,8 +254,8 @@
     const done = t ? t.done : 0, total = t ? t.total : 0, left = total - done;
     return { full: `${done}/${total}`, rail: total && !left ? "✓" : String(left), tip: `${done} of ${total} task${total === 1 ? "" : "s"} done` };
   }
-  // SF-02 the copyright line of the footer: the holder and year in LICENSE (a unit test keeps the two the same)
-  const COPYRIGHT = { year: "2026", holder: "Marco Fago" };
+  // SF-02 the copyright line of the footer: the holder and years in LICENSE (a unit test keeps the two the same)
+  const COPYRIGHT = { year: "2026-2027", holder: "Marco Fago" };
   // SF-01 the links at the foot of the start screen: the licence of this very copy, its source, where to report a problem
   function startLinks(version, build) {
     const by = Object.fromEntries(projectLinks(version, build).map((l) => [l.id, l]));

@@ -4,6 +4,11 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 
 ## Unreleased
 
+### Added
+
+- The start screen says what the viewer is for, in a heading and one sentence above "Try the demo". It goes away once a folder is open.
+- Search engines and link previews get a real description. The page title now says "OpenSpec Explorer: browse and edit OpenSpec specs", and every copy has a description and preview text. The hosted copy also gets its address, a preview picture and a description of the app as structured data, plus a robots.txt and a sitemap.xml, all added when it is published. The npm package and local runs don't get these. The structured data is never run, and the page's security policy is unchanged.
+
 ### Fixed
 
 - Tables written in Markdown are shown as tables, as on GitHub, in designs, proposals, requirements, ADR records and any Markdown file the viewer opens. Before, each row showed as a line of text with its pipes, and the `|---|` row under the header showed too. Cells keep their code, bold, links and IDs, `:---:` and `---:` in the row under the header centre or right-align a column, `\|` is a pipe inside a cell, and a row with fewer cells than the header gets empty ones. A table wider than the page scrolls sideways in its own box.

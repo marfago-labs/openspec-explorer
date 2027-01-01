@@ -9,3 +9,6 @@ test-results/
 *.pem
 *.key
 app/demo.json
+app/og.png
+app/robots.txt
+app/sitemap.xml

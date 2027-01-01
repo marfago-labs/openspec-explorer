@@ -261,10 +261,10 @@ ul.tasks.marked li.task:has(input:checked) { border-left-color: var(--ok-ink); }
 .appfoot .startver, .appfoot .visits, .appfoot .copyright { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .appfoot .visits { flex: 1 1 0; }   /* hosted copy only (tools/add-analytics.mjs): only the room the others leave, so it gives way first */
 .appfoot .copyright { margin-left: auto; }
-.appfoot .copyright::after { content: " ·"; }   /* SF-02 "© 2026 Marco Fago · MIT licence · …" */
+.appfoot .copyright::after { content: " ·"; }   /* SF-02 "© 2026-2027 Marco Fago · MIT licence · …" */
 .appfoot .startlinks { flex: none; margin-left: -10px; }
 @media (max-width: 640px) { .appfoot { justify-content: safe center; } .appfoot .startver, .appfoot .visits { display: none; } .appfoot .copyright { margin-left: 0; } }
-@media (max-width: 419px) { .appfoot .holder { display: none; } }   /* SF-02 narrow phones: "© 2026" and the links */
+@media (max-width: 419px) { .appfoot .holder { display: none; } }   /* SF-02 narrow phones: "© 2026-2027" and the links */
 @media (max-width: 359px) { .appfoot { padding: 0 8px; } .appfoot p { font-size: 11px; } .appfoot .copyright { display: none; } }   /* the narrowest: the links only */
 .keys h3 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
 .keys p { margin: 3px 0; font-size: 14px; }
@@ -784,6 +784,9 @@ span.tchip { cursor: default; }
 .fstar { color: var(--mod-ink); font-style: normal; font-weight: 400; margin-left: 2px; }
 
 /* the demo (hosted copy only): its offer on the start screen, the bar above every page, and the tour */
+.intro { max-width: 640px; margin: 0 0 18px; }
+.intro h1 { font-size: 24px; line-height: 1.25; margin: 18px 0 6px; }
+.intro p { margin: 0; color: var(--ink-2); line-height: 1.5; }
 .demostart { margin: 8px 0 20px; padding: 14px 16px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--accent-soft); max-width: 640px; }
 .demostart[hidden] { display: none; }
 .demostart .hint { margin: 8px 0 0; color: var(--ink); }

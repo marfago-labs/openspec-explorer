@@ -20,6 +20,22 @@ test("the package holds only app/, bin/ and the standard top-level files", () =>
   }
 });
 
+test("the files the hosted copy adds at deploy stay out of the package, even when they are in app/", () => {
+  const fs = require("node:fs");
+  const made = [];   // only the files this test writes are removed again: a preview's own copies stay
+  try {
+    for (const f of ["og.png", "robots.txt", "sitemap.xml", "demo.json"]) {
+      const p = path.join(root, "app", f);
+      if (!fs.existsSync(p)) { fs.writeFileSync(p, "made up by package.test"); made.push(p); }
+    }
+    const out = JSON.parse(execSync("npm pack --dry-run --json --ignore-scripts", { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+    const [info] = Array.isArray(out) ? out : Object.values(out);
+    const files = info.files.map((f) => f.path.replace(/\\/g, "/"));
+    for (const f of ["app/og.png", "app/robots.txt", "app/sitemap.xml", "app/demo.json"]) assert.ok(!files.includes(f), `${f} would be published to npm`);
+    assert.ok(files.includes("app/index.html"));
+  } finally { for (const p of made) fs.rmSync(p, { force: true }); }
+});
+
 test("the bin entry points at a file with a node shebang", () => {
   const pkg = require("../../package.json");
   const fs = require("node:fs");

@@ -59,6 +59,11 @@ jobs:
       - name: Add the demo
         run: node tools/add-demo.mjs
       - uses: actions/configure-pages@v6
+        id: pages
+      # The address, a preview picture and app data for search engines and link previews, plus robots.txt and
+      # sitemap.xml (tools/add-seo.mjs). The address is this site's own, so a fork's copy names itself.
+      - name: Add what search engines read
+        run: node tools/add-seo.mjs "${{ steps.pages.outputs.base_url }}"
       - name: Leave out backup files
         run: find app -name '*.bak' -delete
       - uses: actions/upload-pages-artifact@v5

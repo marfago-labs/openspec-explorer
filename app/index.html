@@ -2,8 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>OpenSpec Explorer</title>
+<title>OpenSpec Explorer: browse and edit OpenSpec specs</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- What search engines and link previews show. The hosted copy adds its address, a picture and more at deploy (tools/add-seo.mjs). -->
+<meta name="description" content="Free browser viewer and editor for OpenSpec folders. Trace each requirement to its tests and code, and check a change before you archive it. Files stay local.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OpenSpec Explorer">
+<meta property="og:title" content="OpenSpec Explorer: browse and edit OpenSpec specs">
+<meta property="og:description" content="Free browser viewer and editor for OpenSpec folders. Trace each requirement to its tests and code, and check a change before you archive it. Files stay local.">
+<meta name="twitter:card" content="summary_large_image">
 <!-- Only this site's own files run: no inline or outside scripts, no requests to other hosts. Inline styles stay allowed because the views set a few style attributes. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -43,7 +50,7 @@
       <button id="save" class="primary" hidden>Save</button>
       <button id="cancel" hidden>Cancel</button>
     </div>
-    <div id="content"><div id="demostart" class="demostart" hidden><button type="button" id="demo" class="primary">Try the demo</button><p class="hint">A made-up project, with specs, changes, tests, ADRs and two branches, and a short tour of every view. Nothing on your computer is read.</p></div><p class="hint" id="private">Your files stay on this computer. The page reads and writes them in your browser and never sends them anywhere.</p></div>
+    <div id="content"><div id="intro" class="intro"><h1>Browse and edit an OpenSpec folder in your browser</h1><p>Read specs, changes and tasks as pages, trace each requirement to the tests and code that mention its ID, and check whether a change is ready to archive. It works in Chrome or Edge, with no account and no server.</p></div><div id="demostart" class="demostart" hidden><button type="button" id="demo" class="primary">Try the demo</button><p class="hint">A made-up project, with specs, changes, tests, ADRs and two branches, and a short tour of every view. Nothing on your computer is read.</p></div><p class="hint" id="private">Your files stay on this computer. The page reads and writes them in your browser and never sends them anywhere.</p></div>
     <textarea id="editor" hidden spellcheck="false"></textarea>
   </main>
 </div>

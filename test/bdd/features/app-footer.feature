@@ -5,7 +5,7 @@ Feature: A footer on every screen
 
   Scenario: SF-01 The footer says the version and links to the licence, the source and where to report a problem
     When I open the viewer without picking a folder
-    Then the footer says "OpenSpec Explorer VERSION (local files) © 2026 Marco Fago MIT licence · Source code · Report a problem"
+    Then the footer says "OpenSpec Explorer VERSION (local files) © 2026-2027 Marco Fago MIT licence · Source code · Report a problem"
     And the footer links to "MIT licence" at "https://github.com/marfago-labs/openspec-explorer/blob/main/LICENSE"
     And the footer links to "Source code" at "https://github.com/marfago-labs/openspec-explorer"
     And the footer links to "Report a problem" at "https://github.com/marfago-labs/openspec-explorer/issues"
@@ -26,11 +26,11 @@ Feature: A footer on every screen
 
     Examples:
       | width | height | shown                       | copyright          |
-      | 1280  | 800    | the version and the links   | © 2026 Marco Fago  |
-      | 768   | 1024   | the version and the links   | © 2026 Marco Fago  |
-      | 430   | 930    | only the links              | © 2026 Marco Fago  |
-      | 390   | 760    | only the links              | © 2026             |
-      | 360   | 740    | only the links              | © 2026             |
+      | 1280  | 800    | the version and the links   | © 2026-2027 Marco Fago  |
+      | 768   | 1024   | the version and the links   | © 2026-2027 Marco Fago  |
+      | 430   | 930    | only the links              | © 2026-2027 Marco Fago  |
+      | 390   | 760    | only the links              | © 2026-2027             |
+      | 360   | 740    | only the links              | © 2026-2027             |
 
   Scenario: SF-02 On the narrowest phones the footer holds the links only
     Given a browser window 320 pixels wide and 640 pixels tall
@@ -54,7 +54,7 @@ Feature: A footer on every screen
 
   Scenario: SF-02 The copyright can be read whole by pointing at it
     When I open the viewer without picking a folder
-    Then the footer's copyright reads "© 2026 Marco Fago" when pointed at
+    Then the footer's copyright reads "© 2026-2027 Marco Fago" when pointed at
 
   # Fonts differ by system: Linux draws the same words wider than Windows. The words are drawn wider here on purpose
   Scenario Outline: SF-02 The footer still fits when its words are drawn wider, as on other systems, <width> wide
