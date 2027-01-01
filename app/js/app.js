@@ -339,12 +339,20 @@ function mdLinks(s, links) {
     : p.kind === "web" && links ? `<a href="${esc(p.target)}" target="_blank" rel="noopener noreferrer">${esc(p.text)}</a>`
     : `<span class="mdlink" title="${esc(p.target)}">${lk(esc(p.text))}</span>`).join("");
 }
+// MD-01 `code`, **bold** (which may hold code) and links, every piece of text escaped
 function inline(s, links = true) {
-  return s.split(/(`[^`]*`|\*\*[^*]+\*\*)/).map((part) => {
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 1) return `<code>${esc(part.slice(1, -1))}</code>`;
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 3) return `<b>${mdLinks(part.slice(2, -2), links)}</b>`;
-    return mdLinks(part, links);
-  }).join("");
+  return L.mdInlineParts(s).map((p) =>
+    p.kind === "code" ? `<code>${esc(p.text)}</code>`
+    : p.kind === "bold" ? `<b>${L.mdInlineParts(p.text).map((q) => (q.kind === "code" ? `<code>${esc(q.text)}</code>` : mdLinks(q.text, links))).join("")}</b>`
+    : mdLinks(p.text, links)).join("");
+}
+
+// MD-04 a GitHub table in its own box, which scrolls sideways when the table is wider than the page
+const ALIGN = { left: "al-left", center: "al-center", right: "al-right" };   // only these class names reach the page
+function tableHtml(t) {
+  const cell = (tag, text, i) => `<${tag}${ALIGN[t.align[i]] ? ` class="${ALIGN[t.align[i]]}"` : ""}>${inline(text)}</${tag}>`;
+  return `<div class="mdtable"><table><thead><tr>${t.head.map((c, i) => cell("th", c, i)).join("")}</tr></thead>` +
+    `<tbody>${t.rows.map((r) => `<tr>${r.map((c, i) => cell("td", c, i)).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
 function stepHtml(line) {
@@ -369,12 +377,16 @@ function mdHtml(md) {
   const out = [];
   let inList = false, inCode = false;
   const close = () => { if (inList) { out.push("</ul>"); inList = false; } };
-  for (const line of md.split(P.EOL_RE)) {   // the same line breaks as the parser, so the page and the counts agree
+  const lines = md.split(P.EOL_RE);   // the same line breaks as the parser, so the page and the counts agree
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (line.startsWith("```")) { close(); out.push(inCode ? "</pre>" : "<pre>"); inCode = !inCode; continue; }
     if (inCode) { out.push(esc(line) + "\n"); continue; }
-    let m;
+    let m, t;
+    const item = /^\s*[-*]\s+(?:\[( |x|X)\]\s+)?(.*)/;
     if ((m = line.match(/^(#{1,6})\s+(.*)/))) { close(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
-    else if ((m = line.match(/^\s*[-*]\s+(?:\[( |x|X)\]\s+)?(.*)/))) {
+    else if (!item.test(line) && (t = L.mdTable(lines, i))) { close(); out.push(tableHtml(t)); i = t.next - 1; }
+    else if ((m = line.match(item))) {
       if (!inList) { out.push("<ul>"); inList = true; }
       if (m[1] !== undefined) out.push(`<li class="task"><input type="checkbox" disabled ${m[1] !== " " ? "checked" : ""}> ${inline(m[2])}</li>`);
       else out.push(stepHtml(line.trim()));

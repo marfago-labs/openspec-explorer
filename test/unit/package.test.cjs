@@ -7,7 +7,9 @@ const path = require("node:path");
 const root = path.join(__dirname, "..", "..");
 
 test("the package holds only app/, bin/ and the standard top-level files", () => {
-  const [info] = JSON.parse(execSync("npm pack --dry-run --json --ignore-scripts", { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  // npm 11 and earlier print a list with one entry per package; npm 12 prints an object keyed by the package name
+  const out = JSON.parse(execSync("npm pack --dry-run --json --ignore-scripts", { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  const [info] = Array.isArray(out) ? out : Object.values(out);
   const files = info.files.map((f) => f.path.replace(/\\/g, "/"));
   for (const f of files) {
     assert.ok(/^(app|bin)\//.test(f) || /^(package\.json|README\.md|LICEN[CS]E(\.\w+)?|CHANGELOG\.md)$/i.test(f), `unexpected file in package: ${f}`);

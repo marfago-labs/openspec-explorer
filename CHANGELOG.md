@@ -4,6 +4,11 @@ Notable changes to OpenSpec Explorer, newest first. Versions follow [semantic ve
 
 ## Unreleased
 
+### Fixed
+
+- Tables written in Markdown are shown as tables, as on GitHub, in designs, proposals, requirements, ADR records and any Markdown file the viewer opens. Before, each row showed as a line of text with its pipes, and the `|---|` row under the header showed too. Cells keep their code, bold, links and IDs, `:---:` and `---:` in the row under the header centre or right-align a column, `\|` is a pipe inside a cell, and a row with fewer cells than the header gets empty ones. A table wider than the page scrolls sideways in its own box.
+- `code` inside **bold** text is shown as code. Before, its backticks showed as text, so "**checked with `isValid()`**" read with the backticks. As on GitHub, `**` next to a space on the inside is no longer bold, so "** note **" stays as written.
+
 ## 0.3.0 - 2026-12-29
 
 ### Added

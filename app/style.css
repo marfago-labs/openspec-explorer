@@ -118,6 +118,13 @@ ul.plain { list-style: none; padding: 0; } ul.plain li { padding: 2px 0; }
 h3 .caplink { color: var(--accent); cursor: pointer; text-decoration: none; } h3 .caplink:hover { text-decoration: underline; }
 .rtable tbody tr[data-go] { cursor: pointer; } .rtable tbody tr[data-go]:hover { background: var(--hover); }
 .rtable .num { text-align: right; white-space: nowrap; color: var(--ink-2); }
+/* MD-04 a table written in Markdown: its own box scrolls sideways, so a wide table never widens the page */
+.mdtable { max-width: 100%; overflow-x: auto; margin: 10px 0 14px; }
+.mdtable table { border-collapse: collapse; font-size: 14px; }
+.mdtable th, .mdtable td { border: 1px solid var(--line); padding: 5px 9px; vertical-align: top; text-align: left; }
+.mdtable th { background: var(--bg-2); font-weight: 600; }
+.mdtable td { overflow-wrap: anywhere; min-width: 6ch; }
+.mdtable .al-left { text-align: left; } .mdtable .al-center { text-align: center; } .mdtable .al-right { text-align: right; }
 .rtable .ids { white-space: nowrap; }
 .filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0 14px; position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 8px 0; }
 .filters input[type=search] { flex: 1 1 340px; padding: 7px 11px; }

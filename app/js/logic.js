@@ -418,6 +418,74 @@
     return out;
   }
 
-  const api = { NO_DOT, REPO, mdLinkParts, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrHint, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, startLinks, COPYRIGHT, focusTasks, scrollTarget, scrollState, SCROLL_SAVE_MS, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, changeSummary, PIPE, cutAt, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
+  // MD-01 a line of Markdown split into plain text, `code` and **bold** pieces. A code span binds tighter than bold, as
+  // on GitHub: bold may hold code spans (the piece's text is then split again), "**a `b** c`" is "**a " and the code
+  // "b** c", and a backtick with no partner is only a character. Bold never holds a single *, as before, and as on GitHub
+  // it does not open before a space or close after one, so "** and **" is text.
+  const MD_INLINE = /(`[^`]*`|\*\*(?!\s)(?:`[^`]*`|`(?![^`]*`)|[^*`])+(?<!\s)\*\*)/;
+  function mdInlineParts(s) {
+    const out = [];
+    // split() puts what the pattern matched at the odd places: only those are code or bold, whatever the text looks like
+    String(s).split(MD_INLINE).forEach((part, i) => {
+      if (!part) return;
+      if (i % 2 === 0) out.push({ kind: "text", text: part });
+      else if (part[0] === "`") out.push({ kind: "code", text: part.slice(1, -1) });
+      else out.push({ kind: "bold", text: part.slice(2, -2) });
+    });
+    return out;
+  }
+
+  // MD-02 the cells of a table row, as GitHub reads them: the pipes at either end are dropped, every other pipe splits,
+  // also inside a code span, unless it is written \| (then it is a | in the cell). Cells are trimmed.
+  function mdCells(line) {
+    let s = String(line).trim();
+    if (s.startsWith("|")) s = s.slice(1);
+    if (s.endsWith("|") && !/(^|[^\\])(\\\\)*\\\|$/.test(s)) s = s.slice(0, -1);
+    const cells = [];
+    let cur = "";
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === "\\" && i + 1 < s.length) {
+        cur += s[i + 1] === "|" ? "|" : c + s[i + 1];
+        i++;
+      } else if (c === "|") { cells.push(cur.trim()); cur = ""; }
+      else cur += c;
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  // MD-03 the delimiter row under a table's header: every cell is dashes, with a colon at either end for the alignment.
+  // It needs a pipe, so that a lone "---" stays a rule. Returns one alignment per column ("left", "center", "right"
+  // or ""), or null when the line is not a delimiter row.
+  function mdAlign(line) {
+    if (!String(line).includes("|")) return null;
+    const cells = mdCells(line);
+    if (!cells.every((c) => /^:?-+:?$/.test(c))) return null;
+    return cells.map((c) => (c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : c.startsWith(":") ? "left" : ""));
+  }
+
+  // MD-04 a table starting at lines[i]: a header row with a pipe, a delimiter row with as many cells, then every
+  // following line with a pipe, up to a blank line, a heading or a code fence. A short row gets empty cells and a
+  // long one loses its extra cells, so every row has the header's columns. Returns null when no table starts there.
+  function mdTable(lines, i) {
+    const head = lines[i], delim = lines[i + 1];
+    if (head == null || delim == null || !head.includes("|")) return null;
+    const align = mdAlign(delim);
+    const cols = mdCells(head);
+    if (!align || align.length !== cols.length) return null;
+    const rows = [];
+    let j = i + 2;
+    for (; j < lines.length; j++) {
+      const l = lines[j];
+      if (!l.trim() || !l.includes("|") || /^\s*(#{1,6}\s|```)/.test(l)) break;
+      const cells = mdCells(l).slice(0, cols.length);
+      while (cells.length < cols.length) cells.push("");
+      rows.push(cells);
+    }
+    return { head: cols, align, rows, next: j };
+  }
+
+  const api = { NO_DOT, REPO, mdLinkParts, mdInlineParts, mdCells, mdAlign, mdTable, adrDirCheck, adrNumber, adrMentions, isAdrFile, adrOn, adrHint, adrCited, adrMissing, adrRecords, menuButton, isMenuKey, railSaved, reqState, tocTip, NARROW_MAX, NARROW_QUERY, isNarrow, FOCUS_STAR, FOCUS_TIP, isFocus, focusText, projectLinks, startLinks, COPYRIGHT, focusTasks, scrollTarget, scrollState, SCROLL_SAVE_MS, versionInfo, parseBuild, newerBuild, buildLabel, updateView, spyCurrent, AGENT_RULE, ID_RULE, ruleFoundIn, ruleChecks, codeLinkCheck, codeLink, STAGES, stageOf, specKey, specCounts, changeSummary, PIPE, cutAt, shortNameOf, shortName, archivedOn, dayNum, dayStr, localDay, ago, daysSince, quietChanges, datesReliable, readiness, toggleTaskText };
   if (typeof module !== "undefined") module.exports = api; else root.SpecLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);
